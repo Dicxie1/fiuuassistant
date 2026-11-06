@@ -51,3 +51,6 @@ macos/flutter/
 
 # Windows
 windows/flutter/
+
+# Skill Folder an Files
+.archify/

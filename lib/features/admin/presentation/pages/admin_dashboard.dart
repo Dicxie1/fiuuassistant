@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'courses_manager_screen.dart';
 import 'setting_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'user_management_prototipe.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -15,7 +16,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   final List<Widget> _views = [
     const CoursesManagerScreen(),
-    const SettingScreen(),
+    const UserManagementPrototype(),
+    const SettingsScreen(),
   ];
   @override
   Widget build(BuildContext context) {
@@ -55,7 +57,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.group),
-                label: Text('Alumnos'),
+                label: Text('Usuarios'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.settings),
