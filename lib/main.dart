@@ -5,6 +5,7 @@ import 'package:fiuuassistant/screen/navigation_shell_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:fiuuassistant/features/admin/presentation/widgets/web_auth_gate.dart';
 import 'package:fiuuassistant/features/admin/presentation/pages/admin_dashboard.dart';
@@ -21,7 +22,7 @@ import 'package:fiuuassistant/features/emergency_mode/services/audio_service.dar
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+  debugPrint('🚀 Iniciando Fiuu Assistant...');
   // Forzar inicialización temprana de SharedPreferences
   // Esto es crítico para evitar errores "No instance with no name has been registered"
   try {
@@ -29,26 +30,58 @@ void main() async {
     debugPrint('✅ SharedPreferences inicializado con éxito');
     // Forzar que se mantenga la instancia
     // Esto previene problemas de inicialización tardía
-  } catch (e) {
-    debugPrint('⚠️ Error inicializando SharedPreferences: $e');
-    // Reintentar una vez más
-    try {
-      await SharedPreferences.getInstance();
-      debugPrint('✅ SharedPreferences reinicializado');
-    } catch (secondError) {
-      debugPrint('❌ Error crítico al inicializar SharedPreferences: $secondError');
-    }
+    await dotenv.load(fileName: "env");
+    debugPrint('========== ENV DIAGNOSTIC ==========');
+
+    debugPrint('Initialized: ${dotenv.isInitialized}');
+
+    debugPrint('Available variables: ${dotenv.env.keys.toList()}');
+
+    debugPrint(
+      'FIREBASE_WEB_API_KEY exists: '
+      '${dotenv.isEveryDefined(['FIREBASE_WEB_API_KEY'])}',
+    );
+
+    debugPrint('===================================');
+    debugPrint('✅ Variables de entorno cargadas con éxito');
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    debugPrint('✅ Variables de entorno cargadas con éxito');
+  } catch (error, stackTrace) {
+    debugPrint('⚠️ Error inicializando SharedPreferences: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    runApp(StartupErrorScreen(error: error));
+    return;
   }
-  
-  await dotenv.load(fileName: ".env");
-  
   // Inicializar servicios SOLO para móvil (Android/iOS) - no compatible con web
   if (!kIsWeb) {
+    await _initializeMobileServices();
+  } else {
+    debugPrint('Ejecutando Fiuu Assistant en Web');
+  }
+  runApp(const MainApp());
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_syncInitialData());
+  });
+}
+
+Future<void> _initializeMobileServices() async {
+  try {
     FlutterForegroundTask.initCommunicationPort();
-    
-    // Inicializar AudioService
+    debugPrint('✅ Comunicación del servicio inicializada');
+  } catch (error, stackTrace) {
+    debugPrint('⚠️ Error inicializando comunicación del servicio: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+  try {
     await AudioService.initialize();
-    
+  } catch (error, stackTrace) {
+    debugPrint('❌ Error inicializando AudioService: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+  try {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'emergency_service_channel',
@@ -57,7 +90,7 @@ void main() async {
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
-      iosNotificationOptions: IOSNotificationOptions(
+      iosNotificationOptions: const IOSNotificationOptions(
         showNotification: true,
         playSound: false,
       ),
@@ -71,19 +104,40 @@ void main() async {
         autoRunOnMyPackageReplaced: false,
       ),
     );
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+  } catch (error, stackTrace) {
+    debugPrint('❌ Error inicializando FlutterForegroundTask: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
-  
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  FirebaseFirestore.instance.settings = const Settings(
-    persistenceEnabled: true,
-    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
-  );
-  final user = FirebaseAuth.instance.currentUser;
-  if (user != null) {
-    // User is signed in, synchronize data
-    await SyncService().syncAllUserData();
+  try {
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+    debugPrint('✅ Firestore configurado con éxito');
+  } catch (error, stackTrace) {
+    debugPrint('❌ Error configurando Firestore: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
-  runApp(const MainApp());
+}
+
+Future<void> _syncInitialData() async {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      debugPrint('🔄 Iniciando sincronización...');
+      await SyncService().syncAllUserData();
+      debugPrint('✅ Sincronización completada');
+    } else {
+      debugPrint('ℹ️ No hay usuario autenticado para sincronizar');
+    }
+  } catch (error, stackTrace) {
+    debugPrint('⚠️ Error durante la sincronización: $error');
+    debugPrintStack(stackTrace: stackTrace);
+  }
 }
 
 class MainApp extends StatefulWidget {
@@ -101,6 +155,11 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // En web no se crea NavigationShellScreen, así que quitamos aquí
+      // la pantalla splash después del primer frame de Flutter.
+      if (kIsWeb) {
+        FlutterNativeSplash.remove();
+      }
       unawaited(_initializeEmergencySystem());
     });
   }
@@ -164,7 +223,8 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
       // Esperar a que SharedPreferences esté listo
       // Usar un timeout para evitar bloqueo infinito
       final prefs = await SharedPreferences.getInstance();
-      final bool isEmergency = prefs.getBool(EmergencyService.pendingEmergencyKey) ?? false;
+      final bool isEmergency =
+          prefs.getBool(EmergencyService.pendingEmergencyKey) ?? false;
 
       if (!isEmergency) {
         debugPrint('✅ No existen emergencias pendientes');
@@ -236,5 +296,27 @@ class MainWrapper extends StatelessWidget {
     } else {
       return const NavigationShellScreen();
     }
+  }
+}
+
+class StartupErrorScreen extends StatelessWidget {
+  final Object error;
+  const StartupErrorScreen({super.key, required this.error});
+  @override
+  Widget build(BuildContext contetx) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Error al iniciar la aplicación:\n$error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

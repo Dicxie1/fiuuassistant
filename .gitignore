@@ -12,11 +12,13 @@
 .swiftpm/
 migrate_working_dir/
 .env
+env
 # IntelliJ related
 *.iml
 *.ipr
 *.iws
 .idea/
+
 
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
@@ -54,3 +56,13 @@ windows/flutter/
 
 # Skill Folder an Files
 .archify/
+
+#agents
+.claude/
+.agents/
+
+skills-lock.json
+
+# Firebase 
+.firebase/
+apphosting.yaml
