@@ -3,6 +3,7 @@ import 'courses_manager_screen.dart';
 import 'setting_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'user_management_prototipe.dart';
+import 'package:web/web.dart' as web;
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -106,33 +107,80 @@ class _AdminDashboardState extends State<AdminDashboard> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            _selectedIndex == 0 ? "Gestión de Cursos" : "Panel Administrativo",
+            _panelTitle(),
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: () {
-                  /* Acción para refrescar datos */
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text("Actualizar"),
-              ),
-              const SizedBox(width: 16),
-              ElevatedButton.icon(
-                onPressed: () => _showAddCourseDialog(context),
-                icon: const Icon(Icons.add),
-                label: const Text("NUEVO CURSO"),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo[900],
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
-          ),
+          Row(children: [..._titleButtons()]),
         ],
       ),
     );
+  }
+
+  String _panelTitle() {
+    switch (_selectedIndex) {
+      case 0:
+        return "Gestión de Cursos";
+      case 1:
+        return "Gestión de Usuarios";
+      case 2:
+        return "Ajustes";
+      default:
+        return "Panel Administrativo";
+    }
+  }
+
+  List<Widget> _titleButtons() {
+    switch (_selectedIndex) {
+      case 0:
+        return <Widget>[
+          ElevatedButton.icon(
+            onPressed: () {
+              web.window.location.reload();
+            },
+            icon: const Icon(Icons.refresh),
+            label: const Text("Actualizar"),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => _showAddCourseDialog(context),
+            icon: const Icon(Icons.add),
+            label: const Text("NUEVO CURSO"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo[900],
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ];
+      case 1:
+        return [
+          ElevatedButton.icon(
+            onPressed: () {
+              // Acción para agregar un nuevo usuario
+            },
+            icon: const Icon(Icons.person_add),
+            label: const Text("NUEVO USUARIO"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo[900],
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ];
+      case 2:
+        return [
+          ElevatedButton.icon(
+            onPressed: () {
+              // Acción para guardar ajustes
+            },
+            icon: const Icon(Icons.save),
+            label: const Text("GUARDAR AJUSTES"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo[900],
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ];
+      default:
+        return List<Widget>.empty();
+    }
   }
 
   void _showAddCourseDialog(BuildContext context) {
