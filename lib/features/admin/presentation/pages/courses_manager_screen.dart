@@ -94,9 +94,15 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
             decoration: BoxDecoration(
               image: DecorationImage(
                 image: NetworkImage(
-                  'https://picsum.photos/id/${index + 50}/800/400',
+                  course.imgUrl.trim().isNotEmpty
+                      ? course.imgUrl.trim()
+                      : 'https://picsum.photos/id/${index + 50}/800/400',
                 ),
                 fit: BoxFit.cover,
+                onError: (exception, stackTrace) {
+                  debugPrint('error al cargar imagen $exception');
+                  debugPrintStack(stackTrace: stackTrace);
+                },
               ),
             ),
             child: Container(
@@ -161,24 +167,50 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
                     // Botón de Editar Contenidos
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: ()  async{
-                          final updateCourse = await  showDialog<CourseModel>(
+                        onPressed: () async {
+                          final updateCourse = await showDialog<CourseModel>(
                             context: context,
                             builder: (context) =>
                                 EditCourseDialog(course: course),
                           );
-                          if(updateCourse != null){
-                            try{
-                              await courseRemoteDataSource.updateCourse(updateCourse);
-                              if(context.mounted){
+                          if (updateCourse != null) {
+                            try {
+                              await courseRemoteDataSource.updateCourse(
+                                updateCourse,
+                              );
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Curso actualizado correctamente"))
+                                  const SnackBar(
+                                    content: Text(
+                                      "Curso actualizado correctamente",
+                                    ),
+                                  ),
                                 );
                               }
-                            } catch(e){
-                              if(context.mounted){
+                            } on FirebaseException catch (e) {
+                              if (context.mounted) {
+                                final message = switch (e.code) {
+                                  'permission-denied' =>
+                                    'Firebase rechazó el cambio. Esta cuenta no tiene permiso para editar cursos. Revisa las reglas de Firestore y el rol de administrador.',
+                                  'unauthenticated' =>
+                                    'Tu sesión expiró. Inicia sesión otra vez para editar el curso.',
+                                  'not-found' =>
+                                    'El curso ya no existe en la base de datos. Actualiza la lista e inténtalo de nuevo.',
+                                  _ =>
+                                    'No se pudo actualizar el curso. Inténtalo de nuevo.',
+                                };
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text("Error al actualizar: $e"))
+                                  SnackBar(content: Text(message)),
+                                );
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Ocurrió un error inesperado al actualizar el curso.',
+                                    ),
+                                  ),
                                 );
                               }
                             }
