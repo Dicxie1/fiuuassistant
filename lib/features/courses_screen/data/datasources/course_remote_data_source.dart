@@ -3,6 +3,7 @@ import '../models/course_model.dart';
 
 abstract class CourseRemoteDataSource {
   Stream<List<CourseModel>> getCourses();
+  Future<void> createCourse(CourseModel course);
   Future<void> updateCourse(CourseModel course);
 }
 
@@ -21,12 +22,21 @@ class CourseRemoteDataSourceImpl implements CourseRemoteDataSource {
     });
   }
   @override
+  Future<void> createCourse(CourseModel course) async {
+    await firestore
+        .collection('courses')
+        .doc(course.id)
+        .set(course.toFirebastore());
+  }
+
+  @override
   Future<void> updateCourse(CourseModel course) async{
     await firestore
         .collection('courses')
         .doc(course.id)
         .update(course.toFirebastore());
   }
+  
   Future<CourseModel> getCourseDetails(String courseId) async {
     final doc = await firestore.collection('courses').doc(courseId).get();
     return CourseModel.fromFirestore(doc.data()!, doc.id);

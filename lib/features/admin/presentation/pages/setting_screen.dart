@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 // ==================== MODELOS ====================
-enum ThemeMode {
-  system,
-  light,
-  dark,
-}
+enum ThemeMode { system, light, dark }
 
 // Extensión para ThemeMode con métodos displayName e icon
 extension ThemeModeExtension on ThemeMode {
@@ -60,13 +57,15 @@ class SettingsUser {
 }
 
 // ==================== WIDGET PRINCIPAL ====================
-class SettingsScreen extends StatefulWidget{
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
+
 class _SettingsScreenState extends State<SettingsScreen> {
+  final userfirebase = FirebaseAuth.instance.currentUser;
   @override
   Widget build(BuildContext context) {
     // Datos ficticios del usuario
@@ -76,19 +75,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('⚙️ Ajustes'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.maybeOf(context)?.pop(),
-        ),
-      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             // ===== PERFIL =====
             _Section(
               title: '👤 Perfil',
@@ -96,7 +87,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SettingsTile(
                   leading: const Icon(Icons.person_outline, color: Colors.blue),
                   title: 'Foto de perfil',
-                  trailing: _UserAvatar(name: user.name, photoUrl: user.photoUrl),
+                  trailing: _UserAvatar(
+                    name: user.name,
+                    photoUrl: userfirebase?.phoneNumber,
+                  ),
                 ),
                 _SettingsTile(
                   leading: const Icon(Icons.person, color: Colors.blue),
@@ -137,7 +131,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: '🔔 Notificaciones',
               children: [
                 _SwitchTile(
-                  leading: const Icon(Icons.notifications_outlined, color: Colors.orange),
+                  leading: const Icon(
+                    Icons.notifications_outlined,
+                    color: Colors.orange,
+                  ),
                   title: 'Notificaciones generales',
                   value: user.notificationsEnabled,
                 ),
@@ -147,7 +144,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: user.emailNotifications,
                 ),
                 _SwitchTile(
-                  leading: const Icon(Icons.push_pin_outlined, color: Colors.orange),
+                  leading: const Icon(
+                    Icons.push_pin_outlined,
+                    color: Colors.orange,
+                  ),
                   title: 'Notificaciones push',
                   value: user.pushNotifications,
                 ),
@@ -166,7 +166,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: user.morningReminders,
                 ),
                 _SwitchTile(
-                  leading: const Icon(Icons.nightlight_round, color: Colors.green),
+                  leading: const Icon(
+                    Icons.nightlight_round,
+                    color: Colors.green,
+                  ),
                   title: 'Recordatorio vespertino',
                   subtitle: '8:00 PM - Reflexión',
                   value: user.eveningReminders,
@@ -183,7 +186,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   leading: const Icon(Icons.star, color: Colors.amber),
                   title: 'Plan actual',
                   subtitle: 'Premium',
-                  trailing: const _StatusBadge(text: 'Activo', color: Colors.green),
+                  trailing: const _StatusBadge(
+                    text: 'Activo',
+                    color: Colors.green,
+                  ),
                 ),
                 _SettingsTile(
                   leading: const Icon(Icons.credit_card, color: Colors.amber),
@@ -213,7 +219,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: 'Eliminar cuenta',
                   subtitle: 'Borra permanentemente tu cuenta',
                   textColor: Colors.red,
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.red),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios,
+                    size: 16,
+                    color: Colors.red,
+                  ),
                 ),
               ],
             ),
@@ -229,12 +239,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: '2.1.0 (Build 45)',
                 ),
                 _SettingsTile(
-                  leading: const Icon(Icons.description_outlined, color: Colors.grey),
+                  leading: const Icon(
+                    Icons.description_outlined,
+                    color: Colors.grey,
+                  ),
                   title: 'Términos de servicio',
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                 ),
                 _SettingsTile(
-                  leading: const Icon(Icons.policy_outlined, color: Colors.grey),
+                  leading: const Icon(
+                    Icons.policy_outlined,
+                    color: Colors.grey,
+                  ),
                   title: 'Política de privacidad',
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                 ),
@@ -248,9 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 20),
 
             // ===== BOTÓN DE LOGOUT =====
-            Center(
-              child: _LogoutButton(),
-            ),
+            Center(child: _LogoutButton()),
             const SizedBox(height: 20),
           ],
         ),
@@ -266,10 +280,7 @@ class _Section extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
-  const _Section({
-    required this.title,
-    required this.children,
-  });
+  const _Section({required this.title, required this.children});
 
   @override
   Widget build(BuildContext context) {
@@ -394,10 +405,7 @@ class _UserAvatar extends StatelessWidget {
   final String name;
   final String? photoUrl;
 
-  const _UserAvatar({
-    required this.name,
-    this.photoUrl,
-  });
+  const _UserAvatar({required this.name, this.photoUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -451,10 +459,7 @@ class _StatusBadge extends StatelessWidget {
   final String text;
   final Color color;
 
-  const _StatusBadge({
-    required this.text,
-    required this.color,
-  });
+  const _StatusBadge({required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -490,9 +495,7 @@ class _LogoutButton extends StatelessWidget {
         backgroundColor: Colors.red.shade50,
         foregroundColor: Colors.red.shade800,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         elevation: 0,
       ),
     );

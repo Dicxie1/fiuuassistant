@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fiuuassistant/features/courses_screen/data/models/course_model.dart';
+import 'package:fiuuassistant/features/courses_screen/data/datasources/course_remote_data_source.dart';
 import 'courses_manager_screen.dart';
 import 'setting_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'user_management_prototipe.dart';
 import 'package:web/web.dart' as web;
+import '../widgets/add_course_dialog.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -14,12 +18,22 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
+  late final CourseRemoteDataSourceImpl _courseDataSource;
 
   final List<Widget> _views = [
-    const CoursesManagerScreen(),
+    CoursesManagerScreen(),
     const UserManagementPrototype(),
     const SettingsScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _courseDataSource = CourseRemoteDataSourceImpl(
+      firestore: FirebaseFirestore.instance,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -108,7 +122,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
         children: [
           Text(
             _panelTitle(),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF1A237E),
+            ),
           ),
           Row(children: [..._titleButtons()]),
         ],
@@ -119,7 +137,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   String _panelTitle() {
     switch (_selectedIndex) {
       case 0:
-        return "Gestión de Cursos";
+        return "Panel de gestión de curso";
       case 1:
         return "Gestión de Usuarios";
       case 2:
@@ -183,44 +201,61 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
-  void _showAddCourseDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("Crear Nuevo Curso"),
-        content: SizedBox(
-          width: 500,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const TextField(
-                decoration: InputDecoration(labelText: "Nombre del Curso"),
-              ),
-              const SizedBox(height: 16),
-              const TextField(
-                decoration: InputDecoration(labelText: "Descripción"),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                decoration: const InputDecoration(labelText: "Categoría"),
-                items: const [
-                  DropdownMenuItem(value: "IS", child: Text("Ingeniería")),
-                  DropdownMenuItem(value: "ADM", child: Text("Administración")),
-                ],
-                onChanged: (val) {},
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("CANCELAR"),
-          ),
-          ElevatedButton(onPressed: () {}, child: const Text("GUARDAR")),
-        ],
-      ),
+  Future<void> _showAddCourseDialog(BuildContext dialogContext) async {
+    final result = await showDialog(
+      context: dialogContext,
+      builder: (context) => const AddCourseDialog(),
     );
+
+    if (result == null) return;
+
+    try {
+      // Crear CourseModel con los datos del diálogo
+      final newCourse = CourseModel(
+        id: result['id'],
+        title: result['title'],
+        description: result['description'],
+        imgUrl: result['imgUrl'],
+        rating: result['rating'] ?? 0.0,
+        instructor: result['instructor'] ?? 'Anónimo',
+        duration: result['duration'] ?? 'N/A',
+        isNew: result['isNew'] ?? true,
+        category: result['category'] ?? 'PSI',
+        module: [],
+      );
+
+      // Guardar en Firestore
+      await _courseDataSource.createCourse(newCourse);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Curso "${newCourse.title}" creado con éxito'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } on FirebaseException catch (e) {
+      if (!mounted) return;
+
+      final message = switch (e.code) {
+        'permission-denied' =>
+          'No tienes permiso para crear cursos. Verifica tus permisos en Firestore.',
+        'unauthenticated' => 'Sesión expirada. Inicia sesión nuevamente.',
+        _ => 'Error al crear el curso: ${e.message}',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error inesperado: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 }

@@ -1,46 +1,57 @@
 import 'package:flutter/material.dart';
 
 // Enum para roles
-enum UserRole {
-  superAdmin,
-  admin,
-  therapist,
-  editor,
-  premium,
-  basic,
-}
+enum UserRole { superAdmin, admin, therapist, editor, premium, basic }
 
 extension UserRoleExtension on UserRole {
   String get displayName {
     switch (this) {
-      case UserRole.superAdmin: return 'Super Admin';
-      case UserRole.admin: return 'Admin';
-      case UserRole.therapist: return 'Terapeuta';
-      case UserRole.editor: return 'Editor';
-      case UserRole.premium: return 'Premium';
-      case UserRole.basic: return 'Básico';
+      case UserRole.superAdmin:
+        return 'Super Admin';
+      case UserRole.admin:
+        return 'Admin';
+      case UserRole.therapist:
+        return 'Terapeuta';
+      case UserRole.editor:
+        return 'Editor';
+      case UserRole.premium:
+        return 'Premium';
+      case UserRole.basic:
+        return 'Básico';
     }
   }
 
   String get displayEmoji {
     switch (this) {
-      case UserRole.superAdmin: return '👑';
-      case UserRole.admin: return '🔴';
-      case UserRole.therapist: return '🔵';
-      case UserRole.editor: return '🟢';
-      case UserRole.premium: return '💎';
-      case UserRole.basic: return '⚪';
+      case UserRole.superAdmin:
+        return '👑';
+      case UserRole.admin:
+        return '🔴';
+      case UserRole.therapist:
+        return '🔵';
+      case UserRole.editor:
+        return '🟢';
+      case UserRole.premium:
+        return '💎';
+      case UserRole.basic:
+        return '⚪';
     }
   }
 
   Color get displayColor {
     switch (this) {
-      case UserRole.superAdmin: return const Color(0xFFE53E3E);
-      case UserRole.admin: return const Color(0xFFDC2626);
-      case UserRole.therapist: return const Color(0xFF3B82F6);
-      case UserRole.editor: return const Color(0xFF16A34A);
-      case UserRole.premium: return const Color(0xFF8B5CF6);
-      case UserRole.basic: return const Color(0xFF6B7280);
+      case UserRole.superAdmin:
+        return const Color(0xFFE53E3E);
+      case UserRole.admin:
+        return const Color(0xFFDC2626);
+      case UserRole.therapist:
+        return const Color(0xFF3B82F6);
+      case UserRole.editor:
+        return const Color(0xFF16A34A);
+      case UserRole.premium:
+        return const Color(0xFF8B5CF6);
+      case UserRole.basic:
+        return const Color(0xFF6B7280);
     }
   }
 }
@@ -122,19 +133,6 @@ class UserManagementPrototype extends StatelessWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('👥 Gestión de Usuarios'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {}, // Solo visual
-          ),
-          IconButton(
-            icon: const Icon(Icons.download),
-            onPressed: () {}, // Solo visual
-          ),
-        ],
-      ),
       body: Column(
         children: [
           // Barra de búsqueda y filtros
@@ -158,7 +156,7 @@ class UserManagementPrototype extends StatelessWidget {
                 Expanded(
                   flex: 1,
                   child: DropdownButtonFormField<String>(
-                    value: 'all',
+                    initialValue: 'all',
                     decoration: InputDecoration(
                       labelText: 'Filtro',
                       border: OutlineInputBorder(
@@ -168,24 +166,13 @@ class UserManagementPrototype extends StatelessWidget {
                     items: const [
                       DropdownMenuItem(value: 'all', child: Text('Todos')),
                       DropdownMenuItem(value: 'active', child: Text('Activos')),
-                      DropdownMenuItem(value: 'inactive', child: Text('Inactivos')),
+                      DropdownMenuItem(
+                        value: 'inactive',
+                        child: Text('Inactivos'),
+                      ),
                     ],
                     onChanged: (value) {}, // Solo visual
                   ),
-                ),
-              ],
-            ),
-          ),
-
-          // Botón de acción masiva
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.check),
-                  label: const Text('Aplicar cambios'),
-                  onPressed: () {}, // Solo visual
                 ),
               ],
             ),
@@ -219,9 +206,7 @@ class _UserCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
@@ -256,26 +241,17 @@ class _UserCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     user.email,
-                    style: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
                   ),
                 ],
               ),
             ),
 
             // Selector de rol
-            Expanded(
-              flex: 2,
-              child: _RoleDropdown(currentRole: user.role),
-            ),
+            Expanded(flex: 2, child: _RoleDropdown(currentRole: user.role)),
 
             // Estado
-            Expanded(
-              flex: 1,
-              child: _StatusBadge(isActive: user.isActive),
-            ),
+            Expanded(flex: 1, child: _StatusBadge(isActive: user.isActive)),
 
             // Acciones
             Expanded(
@@ -290,7 +266,11 @@ class _UserCard extends StatelessWidget {
                   ),
                   if (!user.isActive)
                     IconButton(
-                      icon: const Icon(Icons.check, size: 18, color: Colors.green),
+                      icon: const Icon(
+                        Icons.check,
+                        size: 18,
+                        color: Colors.green,
+                      ),
                       tooltip: 'Activar usuario',
                       onPressed: () {}, // Solo visual
                     ),
@@ -325,13 +305,12 @@ class _RoleDropdown extends StatelessWidget {
           icon: const Icon(Icons.arrow_drop_down, size: 20),
           iconSize: 24,
           elevation: 16,
-          style: const TextStyle(
-            fontSize: 14,
-            color: Colors.black87,
-          ),
+          style: const TextStyle(fontSize: 14, color: Colors.black87),
           // No hacemos nada al cambiar (solo visual)
           onChanged: (value) {},
-          items: UserRole.values.map<DropdownMenuItem<UserRole>>((UserRole role) {
+          items: UserRole.values.map<DropdownMenuItem<UserRole>>((
+            UserRole role,
+          ) {
             return DropdownMenuItem<UserRole>(
               value: role,
               child: Row(
@@ -361,9 +340,7 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isActive
-            ? Colors.green[50]
-            : Colors.red[50],
+        color: isActive ? Colors.green[50] : Colors.red[50],
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
