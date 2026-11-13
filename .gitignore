@@ -66,3 +66,4 @@ skills-lock.json
 # Firebase 
 .firebase/
 apphosting.yaml
+apphosting.emulator.yaml
