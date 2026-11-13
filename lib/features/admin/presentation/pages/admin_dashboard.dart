@@ -5,9 +5,15 @@ import 'package:fiuuassistant/features/courses_screen/data/datasources/course_re
 import 'courses_manager_screen.dart';
 import 'setting_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'user_management_prototipe.dart';
+import 'package:fiuuassistant/features/admin_users/data/datasources/user_remote_data_source.dart';
+import 'package:fiuuassistant/features/admin_users/data/repositories/user_repository_imp.dart';
+import 'package:fiuuassistant/features/admin_users/domain/repositories/user_repository.dart';
+import 'package:fiuuassistant/features/admin_users/domain/entities/user_creation_result.dart';
+import 'package:fiuuassistant/features/admin_users/presentation/pages/admin_users_screen.dart';
+import 'package:fiuuassistant/features/admin_users/presentation/widgets/admin_user_form_dialog.dart';
 import 'package:web/web.dart' as web;
 import '../widgets/add_course_dialog.dart';
+import 'package:flutter/services.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -19,12 +25,8 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
   late final CourseRemoteDataSourceImpl _courseDataSource;
-
-  final List<Widget> _views = [
-    CoursesManagerScreen(),
-    const UserManagementPrototype(),
-    const SettingsScreen(),
-  ];
+  late final UserRepository _userRepository;
+  late final List<Widget> _views;
 
   @override
   void initState() {
@@ -32,6 +34,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     _courseDataSource = CourseRemoteDataSourceImpl(
       firestore: FirebaseFirestore.instance,
     );
+    _userRepository = UserRepositoryImp(
+      remoteDataSource: UserRemoteDataSource(
+        firestore: FirebaseFirestore.instance,
+      ),
+    );
+    _views = [
+      CoursesManagerScreen(),
+      AdminUsersScreen(repository: _userRepository),
+      const SettingsScreen(),
+    ];
   }
 
   @override
@@ -171,11 +183,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       case 1:
         return [
           ElevatedButton.icon(
-            onPressed: () {
-              // Acción para agregar un nuevo usuario
-            },
-            icon: const Icon(Icons.person_add),
-            label: const Text("NUEVO USUARIO"),
+            onPressed: _showAddUserDialog,
+            icon: const Icon(Icons.person_add_alt_1),
+            label: const Text('NUEVO USUARIO'),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.indigo[900],
               foregroundColor: Colors.white,
@@ -199,6 +209,68 @@ class _AdminDashboardState extends State<AdminDashboard> {
       default:
         return List<Widget>.empty();
     }
+  }
+
+  Future<void> _showAddUserDialog() async {
+    final result = await showDialog<UserCreationResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AdminUserFormDialog(repository: _userRepository),
+    );
+
+    if (result == null || !mounted) return;
+    await _showCreatedUserDialog(result);
+  }
+
+  Future<void> _showCreatedUserDialog(UserCreationResult result) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Usuario creado'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Comparte este enlace de forma segura para que configure su contraseña. '
+                'El enlace es de un solo uso y permite acceder a la configuración de la cuenta.',
+              ),
+              const SizedBox(height: 14),
+              SelectableText(result.passwordResetLink),
+              const SizedBox(height: 12),
+              Text(
+                'UID: ${result.uid}',
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(
+                ClipboardData(text: result.passwordResetLink),
+              );
+              if (!mounted || !dialogContext.mounted) return;
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Enlace copiado al portapapeles.'),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy),
+            label: const Text('Copiar enlace'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showAddCourseDialog(BuildContext dialogContext) async {

@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasProfile() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function activeUser() {
+      return hasProfile() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function adminOrEditor() {
+      return activeUser() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'editor'];
+    }
+
+    function admin() {
+      return activeUser() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return activeUser() && request.auth.uid == uid;
+    }
+
+    function validUserProgress(data, uid) {
+      return data.keys().hasOnly([
+          'userId', 'totalXP', 'currentLevel', 'currentStreak',
+          'longestStreak', 'lastActivityDate', 'courses'
+        ]) &&
+        data.userId == uid &&
+        data.totalXP is int && data.totalXP >= 0 &&
+        data.currentLevel is int && data.currentLevel >= 1 &&
+        data.currentStreak is int && data.currentStreak >= 0 &&
+        data.longestStreak is int && data.longestStreak >= 0 &&
+        data.lastActivityDate is timestamp &&
+        data.courses is list && data.courses.size() <= 100;
+    }
+
+    function validEnrollment(data, uid) {
+      return data.keys().hasOnly(['userId', 'courses', 'createdAt']) &&
+        data.userId == uid &&
+        data.courses is list && data.courses.size() <= 100 &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function validEmergencyContact(data, uid) {
+      return data.keys().hasOnly([
+          'userId', 'name', 'phone', 'relationship', 'createdAt'
+        ]) &&
+        data.userId == uid &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() > 0 && data.phone.size() <= 32 &&
+        data.relationship is string && data.relationship.size() <= 80 &&
+        data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function validMood(data, uid) {
+      return data.keys().hasOnly([
+          'userId', 'emotion', 'intensity', 'note', 'createdAt'
+        ]) &&
+        data.userId == uid &&
+        data.emotion is string && data.emotion.size() > 0 && data.emotion.size() <= 60 &&
+        data.intensity is int && data.intensity >= 1 && data.intensity <= 10 &&
+        data.note is string && data.note.size() <= 2000 &&
+        data.createdAt is timestamp;
+    }
+
+    function validMissionDocument(data, uid) {
+      return data.keys().hasOnly(['userId', 'date', 'items']) &&
+        data.userId == uid &&
+        data.date is string && data.date.size() == 10 &&
+        data.items is list && data.items.size() <= 50;
+    }
+
+    function validCourse(data) {
+      return data.keys().hasOnly([
+          'id', 'title', 'description', 'imgUrl', 'rating', 'instructor',
+          'duration', 'isNew', 'category', 'module'
+        ]) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() <= 10000 &&
+        data.imgUrl is string && data.imgUrl.size() <= 2048 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.instructor is string && data.instructor.size() <= 200 &&
+        data.duration is string && data.duration.size() <= 100 &&
+        data.isNew is bool &&
+        data.category is string && data.category.size() <= 100 &&
+        data.module is list && data.module.size() <= 100;
+    }
+
+    match /users/{uid} {
+      // Profile creation and privileged fields are managed by trusted Functions.
+      allow get: if isOwner(uid) || admin();
+      allow list: if admin();
+      allow create, update, delete: if false;
+    }
+
+    match /courses/{courseId} {
+      allow read: if true;
+      allow create, update: if adminOrEditor() && validCourse(request.resource.data);
+      allow delete: if adminOrEditor();
+    }
+
+    match /emergency_contacts/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validEmergencyContact(request.resource.data, uid);
+    }
+
+    match /user_enrollments/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && validEnrollment(request.resource.data, uid);
+      allow update: if isOwner(uid) && validEnrollment(request.resource.data, uid) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    match /user_progress/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validUserProgress(request.resource.data, uid);
+    }
+
+    match /moods/{moodId} {
+      allow read, delete: if activeUser() && resource.data.userId == request.auth.uid;
+      allow create: if activeUser() && validMood(request.resource.data, request.auth.uid);
+      allow update: if activeUser() && resource.data.userId == request.auth.uid &&
+        validMood(request.resource.data, request.auth.uid) &&
+        request.resource.data.userId == resource.data.userId;
+    }
+
+    match /user_regulation_missions/{documentId} {
+      allow read, delete: if activeUser() && resource.data.userId == request.auth.uid;
+      allow create: if activeUser() && validMissionDocument(request.resource.data, request.auth.uid);
+      allow update: if activeUser() && resource.data.userId == request.auth.uid &&
+        validMissionDocument(request.resource.data, request.auth.uid) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.date == resource.data.date;
+    }
+
+    // Written only by the emergency SMS Cloud Function.
+    match /emergency_sms_rate_limits/{uid} {
+      allow read, write: if false;
+    }
+
+    // Default deny, including any collection not explicitly listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,20 +1,23 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fiuuassistant/features/emergency_mode/presentation/screens/emergency_mode_screen.dart';
 import 'package:fiuuassistant/screen/navigation_shell_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:fiuuassistant/features/admin/presentation/widgets/web_auth_gate.dart';
 import 'package:fiuuassistant/features/admin/presentation/pages/admin_dashboard.dart';
+import 'package:fiuuassistant/features/admin_users/presentation/pages/reset_password_screen.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'package:fiuuassistant/features/emergency_mode/services/emergency_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fiuuassistant/services/sync_service.dart';
+import 'package:fiuuassistant/services/auth_profile_bootstrap_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:fiuuassistant/features/emergency_mode/services/emergency_alert_service.dart';
@@ -48,6 +51,7 @@ void main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     debugPrint('✅ Variables de entorno cargadas con éxito');
+    await _configureFirebaseEmulators();
   } catch (error, stackTrace) {
     debugPrint('⚠️ Error inicializando SharedPreferences: $error');
     debugPrintStack(stackTrace: stackTrace);
@@ -65,6 +69,17 @@ void main() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(_syncInitialData());
   });
+}
+
+Future<void> _configureFirebaseEmulators() async {
+  if (!kDebugMode) return;
+  const host = "localhost";
+  FirebaseAuth.instance.useAuthEmulator(host, 9099);
+  FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+  FirebaseFunctions.instanceFor(
+    region: 'us-central1',
+  ).useFunctionsEmulator(host, 5001);
+  debugPrint("Firebase contectado a los emuladores locales");
 }
 
 Future<void> _initializeMobileServices() async {
@@ -291,11 +306,17 @@ class MainWrapper extends StatelessWidget {
   const MainWrapper({super.key});
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
-      return const WebAuthGate(child: AdminDashboard());
-    } else {
-      return const NavigationShellScreen();
+    if (kIsWeb && Uri.base.path.endsWith('/reset-password')) {
+      return ResetPasswordScreen(
+        actionCode: Uri.base.queryParameters['oobCode'],
+      );
     }
+
+    return AuthProfileBootstrapGate(
+      child: kIsWeb
+          ? const WebAuthGate(child: AdminDashboard())
+          : const NavigationShellScreen(),
+    );
   }
 }
 
