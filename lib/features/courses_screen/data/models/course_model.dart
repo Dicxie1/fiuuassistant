@@ -11,6 +11,7 @@ class CourseModel extends Course {
     required super.instructor,
     required super.duration,
     required super.isNew,
+    super.category = 'PSI',
     required super.module,
   });
   factory CourseModel.fromFirestore(
@@ -26,6 +27,7 @@ class CourseModel extends Course {
       instructor: json['instructor'] as String? ?? 'Anónimo',
       duration: json['duration'] as String? ?? 'N/A',
       isNew: json['isNew'] as bool? ?? false,
+      category: json['category'] as String? ?? 'PSI',
       module: json['module'] != null
           ? (json['module'] as List)
                 .map((m) => ModuleModel.fromMap(m))
@@ -44,6 +46,7 @@ class CourseModel extends Course {
       'instructor': instructor,
       'duration': duration,
       'isNew': isNew,
+      'category': category,
       'module': module
           .map(
             (module) => {

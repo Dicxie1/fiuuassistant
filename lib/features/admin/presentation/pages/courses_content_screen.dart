@@ -6,6 +6,7 @@ import '../widgets/topic_edit_widget.dart';
 import 'package:fiuuassistant/features/courses_screen/data/models/module_model.dart';
 import 'package:fiuuassistant/features/courses_screen/data/models/topic_model.dart';
 import '../widgets/question_edit_widget.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 class CoursesContentScreen extends StatefulWidget {
   final CourseModel course;
@@ -36,7 +37,7 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    print("DEBUG: Intentando leer /courses/${widget.course.id}/module");
+    debugPrint("DEBUG: Intentando leer /courses/${widget.course.id}/module");
 
     final List<dynamic> modulesList = _localCourse.module;
     return Scaffold(
@@ -76,7 +77,7 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
           // PANEL IZQUIERDO: Árbol de contenidos (Módulos y Temas)
           Expanded(
             flex: 2,
-            child: Container(
+            child: Material(
               color: Colors.grey.shade200,
               child: modulesList.isEmpty
                   ? _buildEmptyState(context)
@@ -94,8 +95,27 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
                             .toList();
 
                         return ExpansionTile(
-                          key: ValueKey(
-                            "module_${module.title}_${module.order}",
+                          key: PageStorageKey("module_${module.order}"),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  "Módulo ${module.order}  ${module.title}",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: Color(0xFF1A237E),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: "Editar nombre del módulo",
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                onPressed: () => _editModule(module),
+                              ),
+                            ],
                           ),
                           onExpansionChanged: (isExpanded) {
                             setState(() {});
@@ -103,15 +123,6 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
                           leading: const Icon(
                             Icons.folder,
                             color: Colors.indigo,
-                          ),
-                          // Muestra: "Módulo Historia de la psicología", "Módulo Emociones y Sentimientos", etc.
-                          title: Text(
-                            "Módulo ${module.order}  ${module.title}",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: Color(0xFF1A237E),
-                            ),
                           ),
                           children: [
                             // 1. LISTAR LOS TEMAS NORMALES (1.1, 1.2, 1.3...)
@@ -230,9 +241,9 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
         color: isQuiz ? Colors.orange : Colors.grey,
       ),
       title: Text("$id $title"),
-      trailing: const Padding(
+      trailing: Padding(
         padding: EdgeInsetsGeometry.only(right: 30.0),
-        child: Icon(Icons.edit, size: 16),
+        child: IconButton(icon: Icon(Icons.edit, size: 16), onPressed: onTap),
       ),
       onTap: onTap,
     );
@@ -386,6 +397,112 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
     );
   }
 
+  Future<void> _editModule(ModuleModel module) async {
+    final formKey = GlobalKey<FormState>();
+
+    String? submittedTitle;
+    final String? newTitle = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text("Editar Módulo ${module.order}"),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              initialValue: module.title,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: "Nombre del módulo",
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.title),
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return "El nombre es obligatorio";
+                }
+                return null;
+              },
+              onSaved: (value) {
+                submittedTitle = value?.trim();
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text("Cancelar"),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final form = formKey.currentState;
+
+                if (form != null && form.validate()) {
+                  form.save();
+                  Navigator.of(dialogContext).pop(submittedTitle);
+                }
+              },
+              child: const Text("Guardar"),
+            ),
+          ],
+        );
+      },
+    );
+
+    // Si se canceló el diálogo, no hay nada que guardar.
+    if (newTitle == null) return;
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      final modules = List<ModuleModel>.from(_localCourse.module);
+      final moduleIndex = modules.indexWhere(
+        (item) => item.order == module.order,
+      );
+
+      if (moduleIndex == -1) {
+        throw Exception("No se encontró el módulo");
+      }
+
+      // copyWith cambia el nombre y conserva descripción, temas y preguntas.
+      modules[moduleIndex] = modules[moduleIndex].copyWith(title: newTitle);
+
+      await FirebaseFirestore.instance
+          .collection("courses")
+          .doc(_localCourse.id.toString())
+          .update({"module": modules.map((item) => item.toJson()).toList()});
+
+      await _reloadCourseFromFirestore();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Nombre del módulo actualizado"),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isSaving = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Error al actualizar el módulo: $error"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   Future<void> _reordeModules(int oldIndex, int newIndex) async {
     setState(() {
       if (newIndex > oldIndex) {
@@ -523,6 +640,7 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
         ? 0
         : (parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0);
     return TopicEditWidget(
+      key: ValueKey(selectedItemId),
       title: titleValue,
       content: contentValue,
       order: orderValue,
@@ -533,6 +651,7 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
           _updateTopic(title, content),
       },
       onDelete: _isCreatingNewTopic ? null : _deleteTopic,
+      onCancel: _clearRightPanel,
     );
   }
 
@@ -901,5 +1020,19 @@ class _CoursesContentScreenState extends State<CoursesContentScreen> {
         );
       }
     }
+  }
+
+  //
+  void _clearRightPanel() {
+    setState(() {
+      selectedItemId = null;
+      selectedItemType = null;
+      selectedItemTitle = null;
+      currentSelectedTopic = null;
+      selectedTopicData = null;
+      activeQuizQuestions = [];
+      _isCreatingNewTopic = false;
+      _activeModuleIdForceCreation = null;
+    });
   }
 }

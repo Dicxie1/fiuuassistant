@@ -4,6 +4,7 @@ class TopicEditWidget extends StatefulWidget {
   final String title;
   final String content;
   final int order;
+  final VoidCallback? onCancel;
   final void Function(String, String) onSave;
   final VoidCallback? onDelete;
   const TopicEditWidget({
@@ -13,6 +14,7 @@ class TopicEditWidget extends StatefulWidget {
     required this.order,
     required this.onSave,
     this.onDelete,
+    this.onCancel
   });
 
   @override
@@ -124,6 +126,7 @@ class _TopicEditWidgetState extends State<TopicEditWidget> {
               onPressed: () {
                 _titleController.text = widget.title;
                 _contentController.text = widget.content;
+                widget.onCancel?.call();
               },
               icon: Icon(Icons.cancel, color: Colors.red),
               label: const Text("Cancelar", style: TextStyle(fontSize: 16)),

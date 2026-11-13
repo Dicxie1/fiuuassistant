@@ -6,6 +6,9 @@ const twilio = require('twilio');
 
 initializeApp();
 
+// Load modules that call getFirestore()/getAuth() only after the Admin app exists.
+const adminUserFunctions = require('./admin_users');
+
 const db = getFirestore();
 const twilioAccountSid = defineSecret('TWILIO_ACCOUNT_SID');
 const twilioAuthToken = defineSecret('TWILIO_AUTH_TOKEN');
@@ -101,3 +104,5 @@ exports.sendEmergencyLocation = onCall(
     }
   }
 );
+
+Object.assign(exports, adminUserFunctions);

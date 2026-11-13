@@ -11,6 +11,7 @@ class Course {
   final String instructor;
   final String duration;
   final bool isNew;
+  final String category;
   final List<ModuleModel> module;
 
   Course({
@@ -22,6 +23,7 @@ class Course {
     required this.instructor,
     required this.duration,
     required this.isNew,
+    this.category = 'PSI',
     required this.module,
   });
 }

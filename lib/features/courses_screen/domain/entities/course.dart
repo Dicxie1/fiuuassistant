@@ -7,6 +7,7 @@ class Course {
   final String instructor;
   final String duration;
   final bool isNew;
+  final String category;
   Course({
     required this.id,
     required this.title,
@@ -16,5 +17,6 @@ class Course {
     required this.instructor,
     required this.duration,
     required this.isNew,
+    this.category = 'PSI',
   });
 }

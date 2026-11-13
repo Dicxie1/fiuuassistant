@@ -15,6 +15,9 @@ class CoursesManagerScreen extends StatefulWidget {
 
 class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
   late final CourseRemoteDataSourceImpl courseRemoteDataSource;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = "";
+
   @override
   void initState() {
     super.initState();
@@ -24,19 +27,56 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = "";
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            "Panel de Gestión de Cursos",
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1A237E),
-            ),
+          Row(
+            children: [
+              SizedBox(
+                width: 560,
+                child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (value) {
+                    setState(() {
+                      _searchQuery = value.trim().toLowerCase();
+                    });
+                  },
+                  decoration: InputDecoration(
+                    hintText: "Buscar cursos...",
+                    prefixIcon: Icon(Icons.search),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: "Limpiar búsqueda",
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _clearSearch();
+                            },
+                          ),
+                    border: OutlineInputBorder(borderRadius: .circular(12)),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           Expanded(
@@ -51,9 +91,40 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
                     child: Text("Error al cargar cursos: ${snapshot.error}"),
                   );
                 }
-                final courses = snapshot.data ?? [];
-                if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return const Center(child: Text("No hay cursos disponibles"));
+                final allCourses = snapshot.data ?? [];
+                if (allCourses.isEmpty) {
+                  return const Center(child: Text('No hay cursos disponibles'));
+                }
+                final courses = allCourses.where((course) {
+                  return course.title.toLowerCase().contains(_searchQuery) ||
+                      course.instructor.toLowerCase().contains(_searchQuery) ||
+                      course.description.toLowerCase().contains(_searchQuery);
+                }).toList();
+                if (courses.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.search_off,
+                          size: 48,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No se encontrol cursos para'
+                          '"${_searchController.text}"',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.clear),
+                          label: const Text('Limpiar búsqueda'),
+                        ),
+                      ],
+                    ),
+                  );
                 }
                 return GridView.builder(
                   itemCount: courses.length,
@@ -94,9 +165,15 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
             decoration: BoxDecoration(
               image: DecorationImage(
                 image: NetworkImage(
-                  'https://picsum.photos/id/${index + 50}/800/400',
+                  course.imgUrl.trim().isNotEmpty
+                      ? course.imgUrl.trim()
+                      : 'https://picsum.photos/id/${index + 50}/800/400',
                 ),
                 fit: BoxFit.cover,
+                onError: (exception, stackTrace) {
+                  debugPrint('error al cargar imagen $exception');
+                  debugPrintStack(stackTrace: stackTrace);
+                },
               ),
             ),
             child: Container(
@@ -132,9 +209,23 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
+                if (course.description.isNotEmpty) ...[
+                  Text(
+                    course.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.grey.shade400,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w100,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
                 Text(
                   "Docente: ${course.instructor} | Duración: ${course.duration}",
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
                 ),
                 const SizedBox(height: 20),
                 // 3. BOTONES DE ACCIÓN SOLICITADOS
@@ -161,24 +252,50 @@ class _CoursesManagerScreenState extends State<CoursesManagerScreen> {
                     // Botón de Editar Contenidos
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: ()  async{
-                          final updateCourse = await  showDialog<CourseModel>(
+                        onPressed: () async {
+                          final updateCourse = await showDialog<CourseModel>(
                             context: context,
                             builder: (context) =>
                                 EditCourseDialog(course: course),
                           );
-                          if(updateCourse != null){
-                            try{
-                              await courseRemoteDataSource.updateCourse(updateCourse);
-                              if(context.mounted){
+                          if (updateCourse != null) {
+                            try {
+                              await courseRemoteDataSource.updateCourse(
+                                updateCourse,
+                              );
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Curso actualizado correctamente"))
+                                  const SnackBar(
+                                    content: Text(
+                                      "Curso actualizado correctamente",
+                                    ),
+                                  ),
                                 );
                               }
-                            } catch(e){
-                              if(context.mounted){
+                            } on FirebaseException catch (e) {
+                              if (context.mounted) {
+                                final message = switch (e.code) {
+                                  'permission-denied' =>
+                                    'Firebase rechazó el cambio. Esta cuenta no tiene permiso para editar cursos. Revisa las reglas de Firestore y el rol de administrador.',
+                                  'unauthenticated' =>
+                                    'Tu sesión expiró. Inicia sesión otra vez para editar el curso.',
+                                  'not-found' =>
+                                    'El curso ya no existe en la base de datos. Actualiza la lista e inténtalo de nuevo.',
+                                  _ =>
+                                    'No se pudo actualizar el curso. Inténtalo de nuevo.',
+                                };
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text("Error al actualizar: $e"))
+                                  SnackBar(content: Text(message)),
+                                );
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Ocurrió un error inesperado al actualizar el curso.',
+                                    ),
+                                  ),
                                 );
                               }
                             }
