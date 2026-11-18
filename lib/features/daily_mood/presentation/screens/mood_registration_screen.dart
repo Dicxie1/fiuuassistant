@@ -2,6 +2,7 @@ import 'package:fiuuassistant/features/daily_mood/domain/usercases/record_daily_
 import 'package:flutter/material.dart';
 import '../../domain/entities/mood_record.dart';
 import '../../data/repositories/mood_recoerd_imp.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class MoodRegistrationScreen extends StatefulWidget {
   const MoodRegistrationScreen({super.key});
@@ -66,6 +67,15 @@ class _MoodRegistrationScreen extends State<MoodRegistrationScreen> {
       );
       return;
     }
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Debes iniciar sessión para registrar tu emoción'),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSaving = true);
 
@@ -73,7 +83,7 @@ class _MoodRegistrationScreen extends State<MoodRegistrationScreen> {
       // Instancia temporal del registro (userId estático por ahora)
       final newRecord = MoodRecord(
         id: '',
-        userId: 'student_123',
+        userId: currentUser.uid,
         emotion: _selectedEmotion,
         intensity: _intensity.toInt(),
         note: _noteController.text.trim(),
@@ -89,7 +99,16 @@ class _MoodRegistrationScreen extends State<MoodRegistrationScreen> {
             backgroundColor: Color(0xFF58A6A6),
           ),
         );
-        Navigator.pop(context); // Regresa a la pantalla anterior
+        // Limpiar el formulario para dejar la pantalla limpia
+        setState(() {
+          _selectedEmotion = "";
+          _intensity = 3.0;
+          _noteController.clear();
+          _currentBackgroundColor = const Color(0xFFF5F7F7);
+        });
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        } // Regresa a la pantalla anterior
       }
     } catch (e) {
       if (mounted) {

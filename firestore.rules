@@ -126,7 +126,7 @@ service cloud.firestore {
       allow create, update: if isOwner(uid) && validUserProgress(request.resource.data, uid);
     }
 
-    match /moods/{moodId} {
+    match /moods/{userId}/moods/{moodId} {
       allow read, delete: if activeUser() && resource.data.userId == request.auth.uid;
       allow create: if activeUser() && validMood(request.resource.data, request.auth.uid);
       allow update: if activeUser() && resource.data.userId == request.auth.uid &&

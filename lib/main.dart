@@ -51,7 +51,7 @@ void main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     debugPrint('✅ Variables de entorno cargadas con éxito');
-    await _configureFirebaseEmulators();
+    //await _configureFirebaseEmulators();
   } catch (error, stackTrace) {
     debugPrint('⚠️ Error inicializando SharedPreferences: $error');
     debugPrintStack(stackTrace: stackTrace);

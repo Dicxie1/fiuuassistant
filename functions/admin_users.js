@@ -284,7 +284,7 @@ exports.adminDeleteUser = onCall({ region: REGION }, async (request) => {
       db.collection('user_enrollments').doc(uid).delete().catch(() => {}),
       db.collection('user_progress').doc(uid).delete().catch(() => {}),
       db.collection('emergency_sms_rate_limits').doc(uid).delete().catch(() => {}),
-      deleteMatchingDocuments('moods', 'userId', uid),
+      db.recursiveDelete(db.collection('moods').doc(uid)),
       deleteMatchingDocuments('user_regulation_missions', 'userId', uid),
     ]);
 
