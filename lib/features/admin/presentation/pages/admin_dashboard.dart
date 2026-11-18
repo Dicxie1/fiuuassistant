@@ -11,7 +11,6 @@ import 'package:fiuuassistant/features/admin_users/domain/repositories/user_repo
 import 'package:fiuuassistant/features/admin_users/domain/entities/user_creation_result.dart';
 import 'package:fiuuassistant/features/admin_users/presentation/pages/admin_users_screen.dart';
 import 'package:fiuuassistant/features/admin_users/presentation/widgets/admin_user_form_dialog.dart';
-import 'package:web/web.dart' as web;
 import '../widgets/add_course_dialog.dart';
 import 'package:flutter/services.dart';
 
@@ -165,7 +164,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return <Widget>[
           ElevatedButton.icon(
             onPressed: () {
-              web.window.location.reload();
+              setState(() {
+                _views = [
+                  CoursesManagerScreen(),
+                  AdminUsersScreen(repository: _userRepository),
+                  const SettingsScreen(),
+                ];
+              });
             },
             icon: const Icon(Icons.refresh),
             label: const Text("Actualizar"),

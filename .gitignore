@@ -67,3 +67,5 @@ skills-lock.json
 .firebase/
 apphosting.yaml
 apphosting.emulator.yaml
+# Widget Preview related
+.widget_preview/

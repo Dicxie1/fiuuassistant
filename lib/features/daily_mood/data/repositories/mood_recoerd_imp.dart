@@ -5,8 +5,15 @@ import '../models/mood_record_model.dart';
 
 class MoodRecoerdImp implements MoodRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  //Helpers para apuntar a la colleción correcta
+  CollectionReference<Map<String, dynamic>> _userMoodsCollection(
+    String userId,
+  ) {
+    return _firestore.collection('moods').doc(userId).collection('moods');
+  }
+
   @override
-  Future<void> saveMood(MoodRecord mood) async{
+  Future<void> saveMood(MoodRecord mood) async {
     final model = MoodRecordModel(
       id: mood.id,
       userId: mood.userId,
@@ -15,13 +22,12 @@ class MoodRecoerdImp implements MoodRepository {
       note: mood.note,
       createdAt: mood.createdAt,
     );
-    await _firestore.collection('moods').add(model.toMap());
+    await _userMoodsCollection(mood.userId).add(model.toMap());
   }
+
   @override
   Stream<List<MoodRecord>> getMoodHistory(String userId) {
-    return _firestore
-        .collection('moods')
-        .where('userId', isEqualTo: userId)
+    return _userMoodsCollection(userId)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
