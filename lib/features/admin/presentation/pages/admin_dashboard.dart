@@ -11,7 +11,9 @@ import 'package:fiuuassistant/features/admin_users/domain/repositories/user_repo
 import 'package:fiuuassistant/features/admin_users/domain/entities/user_creation_result.dart';
 import 'package:fiuuassistant/features/admin_users/presentation/pages/admin_users_screen.dart';
 import 'package:fiuuassistant/features/admin_users/presentation/widgets/admin_user_form_dialog.dart';
+import 'regulation_missions_manager_screen.dart';
 import '../widgets/add_course_dialog.dart';
+import '../widgets/mission_form_dialog.dart';
 import 'package:flutter/services.dart';
 
 class AdminDashboard extends StatefulWidget {
@@ -41,6 +43,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     _views = [
       CoursesManagerScreen(),
       AdminUsersScreen(repository: _userRepository),
+      const RegulationMissionsManagerScreen(),
       const SettingsScreen(),
     ];
   }
@@ -84,6 +87,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
               NavigationRailDestination(
                 icon: Icon(Icons.group),
                 label: Text('Usuarios'),
+              ),
+              NavigationRailDestination(
+                icon: Icon(Icons.self_improvement),
+                label: Text('Missiones'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.settings),
@@ -152,6 +159,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
       case 1:
         return "Gestión de Usuarios";
       case 2:
+        return "Géstion de Missiones de Regulación";
+      case 3:
         return "Ajustes";
       default:
         return "Panel Administrativo";
@@ -198,6 +207,22 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ),
         ];
       case 2:
+        return [
+          ElevatedButton.icon(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) => const MissionFormDialog(),);// Crear nueva misión
+            },
+            icon: const Icon(Icons.add_task),
+            label: const Text('NUEVA MISIÓN'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.indigo[900],
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ];
+      case 3:
         return [
           ElevatedButton.icon(
             onPressed: () {

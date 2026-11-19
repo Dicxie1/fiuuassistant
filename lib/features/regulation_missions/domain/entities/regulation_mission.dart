@@ -42,17 +42,17 @@ class RegulationMission {
 
   factory RegulationMission.fromJson(Map<String, dynamic> json) {
     return RegulationMission(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      description: json['description'] as String,
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
       category: MissionCategory.values.firstWhere(
         (e) => e.name == json['category'],
         orElse: () => MissionCategory.mindfulness,
       ),
-      xpReward: json['xpReward'],
-      scientificBenefit: json['scientificBenefit'],
-      iconName: json['iconName'],
-      actionTip: json['actionTip'],
+      xpReward: (json['xpReward'] as num?)?.toInt() ?? 25,
+      scientificBenefit: json['scientificBenefit'] as String? ?? '',
+      iconName: json['iconName'] as String? ?? 'self_improvement',
+      actionTip: json['actionTip'] as String? ?? '',
     );
   }
 }

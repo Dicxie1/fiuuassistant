@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -24,7 +25,20 @@ class _AuthProfileBootstrapGateState extends State<AuthProfileBootstrapGate> {
       _bootstrapFuture = FirebaseFunctions.instanceFor(region: 'us-central1')
           .httpsCallable('ensureUserProfile')
           .call()
-          .then((result) => Map<String, dynamic>.from(result.data as Map));
+          .then((result) => Map<String, dynamic>.from(result.data as Map))
+          .catchError((error) async {
+            debugPrint(
+              ' Cloud Function no disponible, verificando directamente en Firestore: $error',
+            );
+            final doc = await FirebaseFirestore.instance
+                .collection('users')
+                .doc(user.uid)
+                .get();
+            if (doc.exists && doc.data() != null) {
+              return doc.data()!;
+            }
+            throw error;
+          });
     }
     return _bootstrapFuture!;
   }
