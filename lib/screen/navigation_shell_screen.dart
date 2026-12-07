@@ -12,10 +12,10 @@ class NavigationShellScreen extends StatefulWidget {
   const NavigationShellScreen({super.key});
 
   @override
-  State<NavigationShellScreen> createState() => _NavigationShellScreenState();
+  NavigationShellScreenState createState() => NavigationShellScreenState();
 }
 
-class _NavigationShellScreenState extends State<NavigationShellScreen> {
+class NavigationShellScreenState extends State<NavigationShellScreen> {
   // Rastrear el índice seleccionado para saber qué pantalla mostrar
   int _selectedIndex = 0;
 
@@ -28,6 +28,11 @@ class _NavigationShellScreenState extends State<NavigationShellScreen> {
   void inicializarApp() async {
     await Future.delayed(const Duration(seconds: 2));
     FlutterNativeSplash.remove();
+  }
+
+  void selectTab(int index) {
+    if (!mounted || index < 0 || index >= 5 || index == _selectedIndex) return;
+    setState(() => _selectedIndex = index);
   }
 
   @override

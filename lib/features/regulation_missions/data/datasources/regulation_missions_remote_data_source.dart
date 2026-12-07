@@ -4,26 +4,25 @@ import 'package:flutter/rendering.dart';
 import '../../domain/entities/regulation_mission.dart';
 import '../../domain/entities/user_daily_missions.dart';
 import 'regulation_missions_bank.dart';
+import '../../../../core/time/user_time_zone.dart';
 
 class RegulationMissionsRemoteDataSource {
   final FirebaseFirestore _firestore;
   RegulationMissionsRemoteDataSource(this._firestore);
   CollectionReference<Map<String, dynamic>> get _missionsCatalog =>
       _firestore.collection('regulation_missions');
-  DocumentReference<Map<String, dynamic>> _userDateDoc(
-    String userId,
-    String date,
-  ) {
-    return _firestore
-        .collection('user_regulation_missions')
+  Future<String> _getTodayDateString(String userId) async {
+    final preferences = await _firestore
+        .collection('users')
         .doc(userId)
-        .collection('dates')
-        .doc(date);
-  }
-
-  String _getTodayDateString() {
-    final now = DateTime.now();
-    return "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+        .collection('notification_preferences')
+        .doc('settings')
+        .get();
+    final rawTimeZoneName = preferences.data()?['timezone'];
+    final timeZoneName = UserTimeZone.normalize(
+      rawTimeZoneName is String ? rawTimeZoneName : null,
+    );
+    return UserTimeZone.dateKey(DateTime.now().toUtc(), timeZoneName);
   }
 
   DocumentReference<Map<String, dynamic>> _dateDoc(String userId, String date) {
@@ -82,7 +81,7 @@ class RegulationMissionsRemoteDataSource {
   }
 
   Future<UserDailyMissions> getTodayMission(String userId) async {
-    final today = _getTodayDateString();
+    final today = await _getTodayDateString(userId);
     final docRef = _dateDoc(userId, today);
     final doc = await docRef.get();
     if (doc.exists && doc.data() != null) {
@@ -101,8 +100,9 @@ class RegulationMissionsRemoteDataSource {
 
   List<RegulationMission> _pickRandomMissions(
     List<RegulationMission> available,
-    String seedDate,{int count = 3}
-  ) {
+    String seedDate, {
+    int count = 3,
+  }) {
     final list = List<RegulationMission>.from(available);
     final random = Random(seedDate.hashCode);
     list.shuffle(random);
@@ -114,24 +114,28 @@ class RegulationMissionsRemoteDataSource {
     String missionId,
     bool isCompleted,
   ) async {
-    final today = _getTodayDateString();
     final current = await getTodayMission(userId);
 
     final updatedItems = current.items.map((item) {
       if (item.mission.id == missionId) {
         return item.copyWith(
           isCompleted: isCompleted,
-          completedAt: isCompleted ? DateTime.now() : null,
+          completedAt: isCompleted ? DateTime.now().toUtc() : null,
         );
       }
       return item;
     }).toList();
     final update = UserDailyMissions(
       userId: userId,
-      date: today,
+      // Keep the date selected by getTodayMission. If the operation crosses
+      // local midnight, do not write yesterday's items into tomorrow's doc.
+      date: current.date,
       items: updatedItems,
     );
-    await _dateDoc(userId, today).set(update.toJson(), SetOptions(merge: true));
+    await _dateDoc(
+      userId,
+      current.date,
+    ).set(update.toJson(), SetOptions(merge: true));
     return update;
   }
 

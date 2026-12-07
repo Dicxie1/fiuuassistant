@@ -1,8 +1,19 @@
 rules_version = '2';
+// Notification data model added for the client persistence layer:
+// users/{uid}/devices/{deviceId}: deviceId, fcmToken, platform, enabled,
+// createdAt, updatedAt, lastSeenAt. Timestamps are server-generated.
+// users/{uid}/notification_preferences/settings: enabled, moodReminders,
+// missionReminders, wellnessRecommendations, scheduleMode, morningTime,
+// afternoonTime, timezone, quietHoursEnabled, quietHoursStart, quietHoursEnd,
+// maxNotificationsPerDay, updatedAt. All fields are required by the model.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
+    function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function signedIn() {
+      return isAuthenticated();
     }
 
     function hasProfile() {
@@ -26,7 +37,102 @@ service cloud.firestore {
     }
 
     function isOwner(uid) {
-      return activeUser() && request.auth.uid == uid;
+      return activeUser() && uidUnchanged(request.auth.uid, uid);
+    }
+
+    // Generic identity helpers for documents that carry a uid field.
+    // Notification documents are scoped by their parent path and reject extra fields.
+    function uidUnchanged(authUid, uid) {
+      return authUid == uid;
+    }
+
+    function uidNotModified(oldData, newData, uid) {
+      return !('uid' in newData) ||
+        (newData.uid == oldData.uid && newData.uid == uid);
+    }
+
+    function validNotificationDevice(data, deviceId) {
+      return data.keys().hasAll([
+          'deviceId', 'fcmToken', 'platform', 'enabled', 'createdAt',
+          'updatedAt', 'lastSeenAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'fcmToken', 'platform', 'enabled', 'createdAt',
+          'updatedAt', 'lastSeenAt'
+        ]) &&
+        data.deviceId is string && data.deviceId == deviceId &&
+        data.deviceId.size() > 0 && data.deviceId.size() <= 128 &&
+        data.fcmToken is string && data.fcmToken.size() > 0 &&
+        data.fcmToken.size() <= 4096 &&
+        data.platform is string && data.platform in [
+          'web', 'android', 'ios', 'macos', 'windows', 'linux', 'fuchsia'
+        ] &&
+        data.enabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time &&
+        data.lastSeenAt is timestamp;
+    }
+
+    function validNewNotificationDevice(data, deviceId) {
+      return validNotificationDevice(data, deviceId) &&
+        data.createdAt == request.time &&
+        data.lastSeenAt == request.time;
+    }
+
+    function validUpdatedNotificationDevice(data, deviceId, uid) {
+      return validNotificationDevice(data, deviceId) &&
+        data.createdAt == resource.data.createdAt &&
+        uidNotModified(resource.data, data, uid) &&
+        (data.lastSeenAt == resource.data.lastSeenAt ||
+          data.lastSeenAt == request.time);
+    }
+
+    function validNotificationPreferences(data) {
+      return data.keys().hasAll([
+          'enabled', 'moodReminders', 'missionReminders',
+          'wellnessRecommendations', 'scheduleMode', 'morningTime',
+          'afternoonTime', 'timezone', 'quietHoursEnabled',
+          'quietHoursStart', 'quietHoursEnd', 'maxNotificationsPerDay',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled', 'moodReminders', 'missionReminders',
+          'wellnessRecommendations', 'scheduleMode', 'morningTime',
+          'afternoonTime', 'timezone', 'quietHoursEnabled',
+          'quietHoursStart', 'quietHoursEnd', 'maxNotificationsPerDay',
+          'updatedAt'
+        ]) &&
+        data.enabled is bool &&
+        data.moodReminders is bool &&
+        data.missionReminders is bool &&
+        data.wellnessRecommendations is bool &&
+        data.scheduleMode is string &&
+        data.scheduleMode in ['fixed', 'adaptive', 'mixed'] &&
+        data.morningTime is string &&
+        data.morningTime.matches('^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.afternoonTime is string &&
+        data.afternoonTime.matches('^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.timezone is string && data.timezone in [
+          'America/Managua', 'America/Costa_Rica', 'America/Guatemala',
+          'America/Honduras', 'America/El_Salvador', 'America/Panama',
+          'America/Mexico_City', 'America/Bogota', 'America/Lima',
+          'America/Santiago', 'America/Argentina/Buenos_Aires',
+          'America/New_York', 'UTC'
+        ] &&
+        data.quietHoursEnabled is bool &&
+        data.quietHoursStart is string &&
+        data.quietHoursStart.matches('^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.quietHoursEnd is string &&
+        data.quietHoursEnd.matches('^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.maxNotificationsPerDay is int &&
+        data.maxNotificationsPerDay >= 0 &&
+        data.maxNotificationsPerDay <= 20 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function validUpdatedNotificationPreferences(data, uid) {
+      return validNotificationPreferences(data) &&
+        uidNotModified(resource.data, data, uid);
     }
 
     function validUserProgress(data, uid) {
@@ -114,6 +220,24 @@ service cloud.firestore {
       allow get: if isOwner(uid) || admin();
       allow list: if admin();
       allow create, update, delete: if false;
+
+      // A user can read and maintain only their own notification devices.
+      match /devices/{deviceId} {
+        allow get: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          validNewNotificationDevice(request.resource.data, deviceId);
+        allow update: if isOwner(uid) &&
+          validUpdatedNotificationDevice(request.resource.data, deviceId, uid);
+      }
+
+      // Preferences use a single fixed settings document per user.
+      match /notification_preferences/{documentId} {
+        allow get: if isOwner(uid) && documentId == 'settings';
+        allow create: if isOwner(uid) && documentId == 'settings' &&
+          validNotificationPreferences(request.resource.data);
+        allow update: if isOwner(uid) && documentId == 'settings' &&
+          validUpdatedNotificationPreferences(request.resource.data, uid);
+      }
     }
 
     match /courses/{courseId} {
@@ -142,10 +266,15 @@ service cloud.firestore {
 
     match /moods/{userId}/moods/{moodId} {
       allow read, delete: if activeUser() && resource.data.userId == request.auth.uid;
-      allow create: if activeUser() && validMood(request.resource.data, request.auth.uid);
+      // El servidor fija el instante de registro para que los cálculos de 48 h
+      // no dependan del reloj configurado en el dispositivo.
+      allow create: if activeUser() &&
+        validMood(request.resource.data, request.auth.uid) &&
+        request.resource.data.createdAt == request.time;
       allow update: if activeUser() && resource.data.userId == request.auth.uid &&
         validMood(request.resource.data, request.auth.uid) &&
-        request.resource.data.userId == resource.data.userId;
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt;
     }                                                                                      
     match /regulation_missions/{missionId} {                                                                                                                                                              
           allow read: if activeUser();                                                 
@@ -155,11 +284,27 @@ service cloud.firestore {
 
     match /user_regulation_missions/{userId}/dates/{dates} {
       allow read, delete: if isOwner(userId);
-      allow create: if isOwner(userId) && validMissionDocument(request.resource.data, request.auth.uid);
+      allow create: if isOwner(userId) &&
+        validMissionDocument(request.resource.data, request.auth.uid) &&
+        request.resource.data.date == dates;
       allow update: if isOwner(userId) && resource.data.userId == request.auth.uid &&
         validMissionDocument(request.resource.data, request.auth.uid) &&
         request.resource.data.userId == resource.data.userId &&
-        request.resource.data.date == resource.data.date;
+        request.resource.data.date == resource.data.date &&
+        request.resource.data.date == dates;
+    }
+
+    // Cola, contadores y estado interno: únicamente Cloud Functions con Admin SDK.
+    match /notification_jobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /notification_daily_counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /user_notification_state/{uid} {
+      allow read, write: if false;
     }
 
     // Written only by the emergency SMS Cloud Function.

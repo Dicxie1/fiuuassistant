@@ -4,7 +4,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fiuuassistant/features/emergency_mode/presentation/screens/emergency_mode_screen.dart';
 import 'package:fiuuassistant/screen/navigation_shell_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -18,18 +19,24 @@ import 'package:fiuuassistant/features/emergency_mode/services/emergency_service
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fiuuassistant/services/sync_service.dart';
 import 'package:fiuuassistant/services/auth_profile_bootstrap_gate.dart';
+import 'package:fiuuassistant/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:fiuuassistant/features/notifications/domain/entities/notification_message.dart';
+import 'package:fiuuassistant/features/notifications/domain/enums/notification_type.dart';
+import 'package:fiuuassistant/features/notifications/presentation/widgets/notification_navigation_ready.dart';
+import 'package:fiuuassistant/features/notifications/presentation/widgets/notification_reception_bootstrap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:fiuuassistant/features/emergency_mode/services/emergency_alert_service.dart';
 import 'package:fiuuassistant/features/emergency_mode/services/audio_service.dart';
 
 void main() async {
+  late final SharedPreferences sharedPreferences;
   WidgetsFlutterBinding.ensureInitialized();
   debugPrint('🚀 Iniciando Fiuu Assistant...');
   // Forzar inicialización temprana de SharedPreferences
   // Esto es crítico para evitar errores "No instance with no name has been registered"
   try {
-    await SharedPreferences.getInstance();
+    sharedPreferences = await SharedPreferences.getInstance();
     debugPrint('✅ SharedPreferences inicializado con éxito');
     // Forzar que se mantenga la instancia
     // Esto previene problemas de inicialización tardía
@@ -64,7 +71,7 @@ void main() async {
   } else {
     debugPrint('Ejecutando Fiuu Assistant en Web');
   }
-  runApp(const MainApp());
+  runApp(MainApp(sharedPreferences: sharedPreferences));
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(_syncInitialData());
@@ -156,13 +163,19 @@ Future<void> _syncInitialData() async {
 }
 
 class MainApp extends StatefulWidget {
-  const MainApp({super.key});
+  final SharedPreferences sharedPreferences;
+
+  const MainApp({super.key, required this.sharedPreferences});
   @override
   State<MainApp> createState() => _MainApp();
 }
 
 class _MainApp extends State<MainApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+  final GlobalKey<NavigationShellScreenState> _navigationShellKey =
+      GlobalKey<NavigationShellScreenState>();
   bool _waitingForSettings = false;
 
   @override
@@ -196,10 +209,10 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
           await EmergencyAlertService.requestBackgroundLocationPermission();
       if (!locationReady) {
         if (!mounted) return;
-        final context = _navigatorKey.currentContext;
-        if (context == null) return;
+        final navigatorContext = _navigatorKey.currentContext;
+        if (navigatorContext == null || !navigatorContext.mounted) return;
         await showDialog<void>(
-          context: context,
+          context: navigatorContext,
           builder: (dialogContext) => AlertDialog(
             title: const Text('Permiso de ubicación necesario'),
             content: const Text(
@@ -217,6 +230,7 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
                   Navigator.of(dialogContext).pop();
                   _waitingForSettings = true;
                   final opened = await openAppSettings();
+                  if (!mounted) return;
                   if (!opened) _waitingForSettings = false;
                 },
                 child: const Text('Abrir ajustes'),
@@ -277,6 +291,45 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
     }
   }
 
+  void _handleNotificationOpened(NotificationMessage message) {
+    final targetTab = switch (message.type) {
+      NotificationType.moodReminder => 3,
+      NotificationType.missionReminder ||
+      NotificationType.wellnessRecommendation => 0,
+      NotificationType.unknown => null,
+    };
+
+    if (targetTab == null) {
+      _showNotificationNavigationMessage(
+        'Esta notificación no tiene una pantalla asociada todavía.',
+      );
+      return;
+    }
+
+    if (kIsWeb) {
+      _showNotificationNavigationMessage(
+        'Abre esta notificación en la aplicación móvil para ver su contenido.',
+      );
+      return;
+    }
+
+    final navigationShell = _navigationShellKey.currentState;
+    if (navigationShell == null) {
+      _showNotificationNavigationMessage(
+        'La pantalla de destino aún no está disponible. Intenta de nuevo.',
+      );
+      return;
+    }
+
+    navigationShell.selectTab(targetTab);
+  }
+
+  void _showNotificationNavigationMessage(String message) {
+    _scaffoldMessengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -288,13 +341,23 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(widget.sharedPreferences),
+      ],
       child: MaterialApp(
         navigatorKey: _navigatorKey,
+        scaffoldMessengerKey: _scaffoldMessengerKey,
         debugShowCheckedModeBanner: false,
         title: 'Fiuu Assistant',
         initialRoute: '/',
+        builder: (context, child) => NotificationReceptionBootstrap(
+          child: child ?? const SizedBox.shrink(),
+        ),
         routes: {
-          '/': (context) => MainWrapper(),
+          '/': (context) => MainWrapper(
+            navigationShellKey: _navigationShellKey,
+            onNotificationOpened: _handleNotificationOpened,
+          ),
           '/emergency': (context) => EmergencyModeScreen(),
         },
       ),
@@ -303,7 +366,15 @@ class _MainApp extends State<MainApp> with WidgetsBindingObserver {
 }
 
 class MainWrapper extends StatelessWidget {
-  const MainWrapper({super.key});
+  const MainWrapper({
+    required this.navigationShellKey,
+    required this.onNotificationOpened,
+    super.key,
+  });
+
+  final GlobalKey<NavigationShellScreenState> navigationShellKey;
+  final void Function(NotificationMessage message) onNotificationOpened;
+
   @override
   Widget build(BuildContext context) {
     if (kIsWeb && Uri.base.path.endsWith('/reset-password')) {
@@ -312,10 +383,25 @@ class MainWrapper extends StatelessWidget {
       );
     }
 
+    final appContent = kIsWeb
+        ? const WebAuthGate(child: AdminDashboard())
+        : NavigationShellScreen(key: navigationShellKey);
+    final supportsMessaging =
+        kIsWeb ||
+        switch (defaultTargetPlatform) {
+          TargetPlatform.android ||
+          TargetPlatform.iOS ||
+          TargetPlatform.macOS => true,
+          _ => false,
+        };
+
     return AuthProfileBootstrapGate(
-      child: kIsWeb
-          ? const WebAuthGate(child: AdminDashboard())
-          : const NavigationShellScreen(),
+      child: supportsMessaging
+          ? NotificationNavigationReady(
+              onNotificationOpened: onNotificationOpened,
+              child: appContent,
+            )
+          : appContent,
     );
   }
 }

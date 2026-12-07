@@ -22,18 +22,21 @@ class MoodRecoerdImp implements MoodRepository {
       note: mood.note,
       createdAt: mood.createdAt,
     );
-    await _userMoodsCollection(mood.userId).add(model.toMap());
+    final data = model.toMap();
+    // Functions use this timestamp to evaluate recent emotional signals. Keep
+    // it server-generated so a wrong device clock cannot move the 48 h window.
+    data['createdAt'] = FieldValue.serverTimestamp();
+    await _userMoodsCollection(mood.userId).add(data);
   }
 
   @override
   Stream<List<MoodRecord>> getMoodHistory(String userId) {
-    return _userMoodsCollection(userId)
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map((snapshot) {
-          return snapshot.docs.map((doc) {
-            return MoodRecordModel.fromMap(doc.data(), doc.id);
-          }).toList();
-        });
+    return _userMoodsCollection(
+      userId,
+    ).orderBy('createdAt', descending: true).snapshots().map((snapshot) {
+      return snapshot.docs.map((doc) {
+        return MoodRecordModel.fromMap(doc.data(), doc.id);
+      }).toList();
+    });
   }
 }

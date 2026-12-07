@@ -1,5 +1,4 @@
 import 'package:fiuuassistant/features/emergency_mode/presentation/screens/emergency_settings_screen.dart';
-import 'package:fiuuassistant/features/emergency_mode/services/emergency_service.dart';
 import 'package:fiuuassistant/features/emergency_contact/data/datasources/emergency_contact_remote_data_source.dart';
 import 'package:fiuuassistant/features/emergency_contact/data/repositories/emergency_contact_repository_imp.dart';
 import 'package:fiuuassistant/features/emergency_contact/domain/entities/emergency_contact.dart';
@@ -13,10 +12,9 @@ import 'package:fiuuassistant/features/progress/presentation/widgets/progress_ca
 import 'package:fiuuassistant/features/progress/domain/entities/user_progress.dart';
 import 'package:fiuuassistant/features/progress/domain/usecases/get_user_progress.dart';
 import 'package:fiuuassistant/features/emergency_contact/domain/usecases/get_emergency_contact.dart';
-import 'package:fiuuassistant/features/emergency_contact/domain/usecases/save_emergency_contact.dart';
 import 'package:fiuuassistant/features/progress/data/repositories/progress_repository_imp.dart';
 import 'package:fiuuassistant/features/progress/data/datasources/progress_remote_data_source.dart';
-import 'package:fiuuassistant/features/emergency_contact/data/repositories/emergency_contact_repository_imp.dart';
+import 'package:fiuuassistant/features/notifications/presentation/pages/notification_preferences_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -406,7 +404,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () {},
+                                onPressed: () => _singWithGoogle,
                                 icon: const Icon(
                                   Icons.g_mobiledata_rounded,
                                   size: 30,
@@ -470,8 +468,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _buildTitle(
                         icon: Icons.notifications_none_outlined,
                         title: 'Notificaciones',
-                        subtitle: 'Recordatorio de lectura',
-                        onTap: () {},
+                        subtitle: 'Configura tus recordatorios y horarios',
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const NotificationPreferencesScreen(),
+                            ),
+                          );
+                        },
                       ),
                     _buildTitle(
                       icon: Icons.emergency_outlined,
