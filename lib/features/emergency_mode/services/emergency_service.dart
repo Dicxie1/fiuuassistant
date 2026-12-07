@@ -8,21 +8,24 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart'
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fiuuassistant/core/notifications/local_notification_coordinator.dart';
 import 'emergency_alert_service.dart';
 
 class EmergencyService {
+  static final LocalNotificationCoordinator _notificationCoordinator =
+      LocalNotificationCoordinator.instance;
   static final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
+      _notificationCoordinator.plugin;
   static bool _isEmergencyActive = false;
   static GlobalKey<NavigatorState>? _navigatorKey;
-  
+
   // Instancia singleton de SharedPreferences para evitar múltiples inicializaciones
   static SharedPreferences? _prefs;
-  
+
   static Future<SharedPreferences> get _getPrefs async {
     // Usar lock para asegurar acceso thread-safe
     // En Android, SharedPreferences NO es thread-safe
-    
+
     if (_prefs == null) {
       // Intentar obtener prefs con manejo de errores
       try {
@@ -33,29 +36,33 @@ class EmergencyService {
         try {
           _prefs = await SharedPreferences.getInstance();
         } catch (secondError) {
-          debugPrint('❌ Error crítico al obtener SharedPreferences: $secondError');
+          debugPrint(
+            '❌ Error crítico al obtener SharedPreferences: $secondError',
+          );
           rethrow;
         }
       }
     }
     return _prefs!;
   }
-  
+
   /// Bandera para sincronizar acceso a SharedPreferences
   /// En Android, SharedPreferences NO es thread-safe
   static bool _prefsOperationInProgress = false;
-  
+
   /// Ejecuta una operación con SharedPreferences de manera thread-safe
   /// Esto es crítico en Android donde SharedPreferences no es thread-safe
-  static Future<T> _runWithPrefsLock<T>(Future<T> Function(SharedPreferences) action) async {
+  static Future<T> _runWithPrefsLock<T>(
+    Future<T> Function(SharedPreferences) action,
+  ) async {
     // Implementación de sincronización simple usando una bandera
     // Esto asegura que solo una operación acceda a prefs a la vez
-    
+
     // Esperar si hay una operación en progreso
     while (_prefsOperationInProgress) {
       await Future.delayed(const Duration(milliseconds: 10));
     }
-    
+
     _prefsOperationInProgress = true;
     try {
       final prefs = await _getPrefs;
@@ -130,7 +137,7 @@ class EmergencyService {
       debugPrint('⚠️ Foreground task no soportado en web');
       return;
     }
-    
+
     _navigatorKey = navigatorKey;
 
     try {
@@ -259,16 +266,16 @@ class EmergencyService {
   static Future<void> _showEmergencyNotification() async {
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-      'emergency_channel',
-      'Emergency Notifications',
-      channelDescription: 'Notifications for emergency mode',
-      importance: Importance.max,
-      priority: Priority.high,
-      category: AndroidNotificationCategory.alarm,
-      enableVibration: true,
-      fullScreenIntent: true,
-      visibility: NotificationVisibility.public,
-    );
+          'emergency_channel',
+          'Emergency Notifications',
+          channelDescription: 'Notifications for emergency mode',
+          importance: Importance.max,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.alarm,
+          enableVibration: true,
+          fullScreenIntent: true,
+          visibility: NotificationVisibility.public,
+        );
 
     const NotificationDetails details = NotificationDetails(
       android: androidDetails,
@@ -318,7 +325,7 @@ class EmergencyService {
       debugPrint('⚠️ requestEmergencyPermissions: no soportado en web');
       return;
     }
-    
+
     final permission =
         await FlutterForegroundTask.checkNotificationPermission();
     if (permission != NotificationPermission.granted) {
@@ -327,36 +334,23 @@ class EmergencyService {
   }
 
   static Future<void> _initNotification() async {
-    const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings("@mipmap/ic_launcher");
-
-    final InitializationSettings initializationSettings =
-        InitializationSettings(
-      android: initializationSettingsAndroid,
-      iOS: const DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestCriticalPermission: false,
-      ),
-      linux: const LinuxInitializationSettings(
-        defaultActionName: 'Open notification',
-      ),
-      macOS: const DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestCriticalPermission: false,
-      ),
+    _notificationCoordinator.registerEmergencyTapHandler(
+      _handleEmergencyNotificationTap,
     );
-
-    await _notifications.initialize(
-      settings: initializationSettings,
-      onDidReceiveNotificationResponse: (response) {
-        if (response.payload == 'emergency') {
-          _navigatorKey?.currentState?.pushNamed('/emergency');
-        }
-      },
-    );
+    final initialized = await _notificationCoordinator.initialize();
+    if (!initialized) {
+      throw UnsupportedError(
+        'Las notificaciones locales no están soportadas en esta plataforma.',
+      );
+    }
+    await _notificationCoordinator.requestEmergencySoundPermission();
     debugPrint('Notificaciones inicializadas correctamente');
+  }
+
+  static void _handleEmergencyNotificationTap(NotificationResponse response) {
+    if (response.payload == LocalNotificationCoordinator.emergencyPayload) {
+      _navigatorKey?.currentState?.pushNamed('/emergency');
+    }
   }
 
   static Future<void> stop() async {
@@ -365,7 +359,7 @@ class EmergencyService {
       debugPrint('⚠️ stop: ForegroundTask no soportado en web');
       return;
     }
-    
+
     if (_taskDataCallbackRegistered) {
       FlutterForegroundTask.removeTaskDataCallback(_onReceiveTaskData);
       _taskDataCallbackRegistered = false;

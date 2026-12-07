@@ -87,7 +87,7 @@ class _MoodRegistrationScreen extends State<MoodRegistrationScreen> {
         emotion: _selectedEmotion,
         intensity: _intensity.toInt(),
         note: _noteController.text.trim(),
-        createdAt: DateTime.now(),
+        createdAt: DateTime.now().toUtc(),
       );
 
       await _recordDailyMood.execute(newRecord);
