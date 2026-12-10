@@ -6,6 +6,21 @@ rules_version = '2';
 // missionReminders, wellnessRecommendations, scheduleMode, morningTime,
 // afternoonTime, timezone, quietHoursEnabled, quietHoursStart, quietHoursEnd,
 // maxNotificationsPerDay, updatedAt. All fields are required by the model.
+//
+// Notification jobs tracking:
+// notification_jobs/{jobId}: uid, slot, localDate, timezone, scheduledAt, status,
+// reasonCode, reserved, attempts, createdAt, updatedAt, sentAt, deviceReceivedAt,
+// displayedAt, failedAt, failureReason, leaseUntil, notificationType.
+// Status flow: scheduled -> processing -> accepted -> delivered -> displayed
+//              or: scheduled -> processing -> accepted -> delivery_timeout
+//              or: scheduled -> skipped
+//              or: scheduled -> processing -> retryable -> processing
+//              or: scheduled -> processing -> failed
+// "accepted" means FCM accepted the message, but device has not confirmed receipt.
+// "delivered" means device confirmed it received the message.
+// "displayed" means user interacted with the notification.
+// Only Cloud Functions can write to notification_jobs, counters, and state.
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() {
@@ -49,6 +64,31 @@ service cloud.firestore {
     function uidNotModified(oldData, newData, uid) {
       return !('uid' in newData) ||
         (newData.uid == oldData.uid && newData.uid == uid);
+    }
+
+    // Valid notification job statuses
+    function isValidJobStatus(status) {
+      return status in [
+        'scheduled', 'processing', 'accepted', 'delivered', 'displayed',
+        'retryable', 'skipped', 'failed', 'delivery_timeout', 'delivery_failed'
+      ];
+    }
+
+    // Valid notification job types
+    function isValidNotificationType(type) {
+      return type in ['mood_reminder', 'mission_reminder', 'wellness_recommendation', null];
+    }
+
+    // Valid reasons for job status changes
+    function isValidReasonCode(code) {
+      return code == null || code in [
+        'preferences_changed', 'timezone_changed', 'schedule_changed', 'user_inactive',
+        'past_slot', 'preferences_disabled', 'no_active_devices', 'daily_limit_reached',
+        'quiet_hours', 'recent_activity', 'mood_already_recorded', 'no_eligible_category',
+        'mission_reminder_disabled', 'max_attempts_exceeded', 'fcm_temporary_failure',
+        'processing_error', 'device_no_ack', 'no_valid_devices', 'retryable',
+        'local_display_failed'
+      ];
     }
 
     function validNotificationDevice(data, deviceId) {
@@ -266,7 +306,7 @@ service cloud.firestore {
 
     match /moods/{userId}/moods/{moodId} {
       allow read, delete: if activeUser() && resource.data.userId == request.auth.uid;
-      // El servidor fija el instante de registro para que los cálculos de 48 h
+      // El servidor fija el instante de registro para que los calculos de 48 h
       // no dependan del reloj configurado en el dispositivo.
       allow create: if activeUser() &&
         validMood(request.resource.data, request.auth.uid) &&
@@ -279,7 +319,7 @@ service cloud.firestore {
     match /regulation_missions/{missionId} {                                                                                                                                                              
           allow read: if activeUser();                                                 
           allow create, update: if adminOrEditor() && validRegulationMission(request.resource.data);                                       
-          allow delete: if adminOrEditor();                                                                                                
+          allow delete: if adminOrEditor();
         } 
 
     match /user_regulation_missions/{userId}/dates/{dates} {
@@ -294,12 +334,22 @@ service cloud.firestore {
         request.resource.data.date == dates;
     }
 
-    // Cola, contadores y estado interno: únicamente Cloud Functions con Admin SDK.
+    // Cola, contadores y estado interno: unicamente Cloud Functions con Admin SDK.
+    // notification_jobs ahora incluye campos para tracking de entrega real:
+    // - sentAt: cuando FCM acepto el envio
+    // - deviceReceivedAt: cuando el dispositivo confirmo recepcion
+    // - displayedAt: cuando el usuario interactuo con la notificacion
+    // - failedAt: cuando el cliente reporto un error
+    // - failureReason: motivo del fallo
     match /notification_jobs/{jobId} {
       allow read, write: if false;
     }
 
     match /notification_daily_counters/{counterId} {
+      allow read, write: if false;
+    }
+
+    match /notification_open_events/{eventId} {
       allow read, write: if false;
     }
 
