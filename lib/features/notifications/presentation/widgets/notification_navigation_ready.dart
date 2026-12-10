@@ -21,6 +21,8 @@ class NotificationNavigationReady extends ConsumerStatefulWidget {
 
 class _NotificationNavigationReadyState
     extends ConsumerState<NotificationNavigationReady> {
+  late final _controller = ref.read(notificationReceptionControllerProvider);
+
   @override
   void initState() {
     super.initState();
@@ -38,14 +40,12 @@ class _NotificationNavigationReadyState
   }
 
   void _registerNavigationHandler() {
-    ref
-        .read(notificationReceptionControllerProvider)
-        .setNavigationHandler(widget.onNotificationOpened);
+    _controller.setNavigationHandler(widget.onNotificationOpened);
   }
 
   @override
   void dispose() {
-    ref.read(notificationReceptionControllerProvider).clearNavigationHandler();
+    _controller.clearNavigationHandler();
     super.dispose();
   }
 
