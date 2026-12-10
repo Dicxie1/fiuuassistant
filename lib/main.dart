@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:fiuuassistant/features/admin/presentation/widgets/web_auth_gate.dart';
 import 'package:fiuuassistant/features/admin/presentation/pages/admin_dashboard.dart';
 import 'package:fiuuassistant/features/admin_users/presentation/pages/reset_password_screen.dart';
@@ -19,6 +20,7 @@ import 'package:fiuuassistant/features/emergency_mode/services/emergency_service
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fiuuassistant/services/sync_service.dart';
 import 'package:fiuuassistant/services/auth_profile_bootstrap_gate.dart';
+import 'package:fiuuassistant/features/notifications/presentation/handlers/firebase_background_message_handler.dart';
 import 'package:fiuuassistant/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:fiuuassistant/features/notifications/domain/entities/notification_message.dart';
 import 'package:fiuuassistant/features/notifications/domain/enums/notification_type.dart';
@@ -67,6 +69,11 @@ void main() async {
   }
   // Inicializar servicios SOLO para móvil (Android/iOS) - no compatible con web
   if (!kIsWeb) {
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    }
     await _initializeMobileServices();
   } else {
     debugPrint('Ejecutando Fiuu Assistant en Web');

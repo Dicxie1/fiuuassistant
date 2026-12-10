@@ -79,9 +79,11 @@ class _NotificationMetricsScreenState
 
   Widget _buildMetrics(BuildContext context, NotificationMetrics metrics) {
     if (metrics.totalSent == 0 &&
+        metrics.totalDelivered == 0 &&
         metrics.totalOpened == 0 &&
         metrics.totalFailed == 0 &&
-        metrics.totalRetryable == 0) {
+        metrics.totalRetryable == 0 &&
+        metrics.totalTimeout == 0) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -116,14 +118,29 @@ class _NotificationMetricsScreenState
                 icon: Icons.send_outlined,
               ),
               _MetricCard(
+                title: 'Entregas confirmadas',
+                value: metrics.totalDelivered.toString(),
+                icon: Icons.mark_chat_read_outlined,
+              ),
+              _MetricCard(
+                title: 'Tasa de entrega',
+                value: '${(metrics.deliveryRate * 100).toStringAsFixed(1)}%',
+                icon: Icons.check_circle_outline,
+              ),
+              _MetricCard(
                 title: 'Aperturas únicas',
                 value: metrics.totalOpened.toString(),
                 icon: Icons.mark_email_read_outlined,
               ),
               _MetricCard(
-                title: 'Aperturas / envíos aceptados',
-                value: '${(metrics.openRate * 100).toStringAsFixed(1)}%',
+                title: 'Aperturas / entregas',
+                value: '${(metrics.displayRate * 100).toStringAsFixed(1)}%',
                 icon: Icons.insights_outlined,
+              ),
+              _MetricCard(
+                title: 'Timeouts de entrega',
+                value: metrics.totalTimeout.toString(),
+                icon: Icons.timer_off_outlined,
               ),
               _MetricCard(
                 title: 'Fallos definitivos',
@@ -148,6 +165,12 @@ class _NotificationMetricsScreenState
             title: 'Fallos definitivos',
             reasons: metrics.failedByReason,
             emptyMessage: 'No hay fallos definitivos en este periodo.',
+          ),
+          _buildReasonBreakdown(
+            context,
+            title: 'Timeouts de entrega',
+            reasons: metrics.timeoutByReason,
+            emptyMessage: 'No hay timeouts de entrega en este periodo.',
           ),
           _buildReasonBreakdown(
             context,
@@ -208,7 +231,9 @@ class _NotificationMetricsScreenState
               children: [
                 Expanded(child: LinearProgressIndicator(value: rate)),
                 const SizedBox(width: 12),
-                Text('${day.openCount} / ${day.sentCount} aperturas'),
+                Text(
+                  '${day.deliveredCount} entregadas · ${day.openCount} aperturas / ${day.sentCount} envíos',
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -216,6 +241,11 @@ class _NotificationMetricsScreenState
               spacing: 16,
               runSpacing: 4,
               children: [
+                _DailyStatusCount(
+                  icon: Icons.timer_off_outlined,
+                  label: 'Timeouts',
+                  count: day.timeoutCount,
+                ),
                 _DailyStatusCount(
                   icon: Icons.error_outline,
                   label: 'Fallidos',

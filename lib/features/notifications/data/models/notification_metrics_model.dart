@@ -7,12 +7,15 @@ class NotificationMetricsModel extends NotificationMetrics {
     required super.fromLocalDate,
     required super.toLocalDate,
     required super.totalSent,
+    super.totalDelivered,
     required super.totalOpened,
     required super.totalFailed,
     required super.totalRetryable,
+    super.totalTimeout,
     required super.byType,
     required super.failedByReason,
     required super.retryableByReason,
+    super.timeoutByReason,
     required super.daily,
   });
 
@@ -29,9 +32,11 @@ class NotificationMetricsModel extends NotificationMetrics {
                 ? day['localDate'] as String
                 : '',
             sentCount: _readInt(day['sentCount']),
+            deliveredCount: _readInt(day['deliveredCount']),
             openCount: _readInt(day['openCount']),
             failedCount: _readInt(day['failedCount']),
             retryableCount: _readInt(day['retryableCount']),
+            timeoutCount: _readInt(day['timeoutCount']),
           ),
         );
       }
@@ -46,14 +51,17 @@ class NotificationMetricsModel extends NotificationMetrics {
           ? map['toLocalDate'] as String
           : '',
       totalSent: _readInt(map['totalSent']),
+      totalDelivered: _readInt(map['totalDelivered']),
       totalOpened: _readInt(map['totalOpened']),
       totalFailed: _readInt(map['totalFailed']),
       totalRetryable: _readInt(map['totalRetryable']),
+      totalTimeout: _readInt(map['totalTimeout']),
       byType: Map.unmodifiable(_readIntMap(map['byType'])),
       failedByReason: Map.unmodifiable(_readIntMap(map['failedByReason'])),
       retryableByReason: Map.unmodifiable(
         _readIntMap(map['retryableByReason']),
       ),
+      timeoutByReason: Map.unmodifiable(_readIntMap(map['timeoutByReason'])),
       daily: List.unmodifiable(daily),
     );
   }

@@ -746,6 +746,13 @@ async function sendNotification(claim) {
         priority: 'high',
         notification: { tag: claim.jobId.slice(0, 32) },
       },
+      apns: {
+        payload: {
+          aps: {
+            'content-available': 1,
+          },
+        },
+      },
       webpush: {
         notification: { tag: claim.jobId.slice(0, 32) },
       },

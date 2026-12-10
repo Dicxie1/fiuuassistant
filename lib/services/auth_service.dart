@@ -2,17 +2,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:fiuuassistant/features/notifications/domain/usecases/unregister_notification_device.dart';
+import 'package:fiuuassistant/features/notifications/domain/usecases/sync_notification_device_for_session.dart';
 import './sync_service.dart';
 
 class AuthService {
   AuthService({
     FirebaseAuth? auth,
     required UnregisterNotificationDevice unregisterNotificationDevice,
+    SyncNotificationDeviceForSession? syncNotificationDeviceForSession,
   }) : _auth = auth ?? FirebaseAuth.instance,
-       _unregisterNotificationDevice = unregisterNotificationDevice;
+       _unregisterNotificationDevice = unregisterNotificationDevice,
+       _syncNotificationDeviceForSession = syncNotificationDeviceForSession;
 
   final FirebaseAuth _auth;
   final UnregisterNotificationDevice _unregisterNotificationDevice;
+  final SyncNotificationDeviceForSession? _syncNotificationDeviceForSession;
   final SyncService _syncService = SyncService();
 
   Future<User?> getCurrentUser() async {
@@ -35,10 +39,41 @@ class AuthService {
       if (user != null) {
         // Set up real-time listener after successful sign-in
         _syncService.setupRealTimeListener();
+        
+        // ✅ REGISTRO DE DISPOSITIVO AUTOMÁTICO AL INICIAR SESIÓN
+        if (_syncNotificationDeviceForSession != null) {
+          await _syncNotificationDeviceForSession.call();
+        }
       }
       return userCredential.user;
     } catch (e) {
       print('Error signing in with Google: $e');
+      rethrow;
+    }
+  }
+
+  Future<User?> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final UserCredential userCredential = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final user = userCredential.user;
+      if (user != null) {
+        // Set up real-time listener after successful sign-in
+        _syncService.setupRealTimeListener();
+        
+        // ✅ REGISTRO DE DISPOSITIVO AUTOMÁTICO AL INICIAR SESIÓN
+        if (_syncNotificationDeviceForSession != null) {
+          await _syncNotificationDeviceForSession.call();
+        }
+      }
+      return user;
+    } catch (e) {
+      print('Error signing in with email and password: $e');
       rethrow;
     }
   }
