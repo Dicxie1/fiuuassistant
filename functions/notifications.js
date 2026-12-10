@@ -37,6 +37,8 @@ const MAX_JOBS_PER_RUN = 50;
 const WELLNESS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const RECENT_ACTIVITY_MS = 4 * 60 * 60 * 1000;
 const EMOTIONAL_WINDOW_MS = 48 * 60 * 60 * 1000;
+// Timeout para confirmacion de entrega: 30 minutos
+const DELIVERY_TIMEOUT_MINUTES = 30;
 
 const notificationCopy = {
   mood_reminder: {
@@ -58,6 +60,24 @@ const reschedulableSkipReasons = new Set([
   'timezone_changed',
   'schedule_changed',
   'user_inactive',
+]);
+
+// Estados validos para notification_jobs
+const VALID_JOB_STATUSES = new Set([
+  'scheduled',
+  'accepted',
+  'delivered',
+  'displayed',
+  'retryable',
+  'processing',
+  'skipped',
+  'failed',
+  'delivery_timeout',
+  'delivery_failed',
+]);
+
+const CLIENT_FAILURE_REASON_CODES = new Set([
+  'local_display_failed',
 ]);
 
 function preferencesReference(uid) {
@@ -327,6 +347,12 @@ async function createOrRefreshJob({ uid, localDate, slot, timezone, scheduledAt 
       status: 'scheduled',
       reasonCode: null,
       updatedAt: nowTimestamp,
+      // Campos para tracking de entrega real
+      sentAt: null,
+      deviceReceivedAt: null,
+      displayedAt: null,
+      failedAt: null,
+      failureReason: null,
     };
 
     if (!snapshot.exists) {
@@ -775,18 +801,28 @@ async function finishAsSent(claim) {
     const counter = counterSnapshot.data() || {};
     const categories = { ...(counter.categories || {}) };
     categories[claim.notificationType] = Number(categories[claim.notificationType] || 0) + 1;
+    
+    // Contadores: sentCount = intentado enviar, deliveredCount = confirmado por dispositivo
+    const sentCount = Number(counter.sentCount || 0) + 1;
+    const deliveredCount = Number(counter.deliveredCount || 0);
+    
     transaction.set(counterRef, {
       uid: claim.uid,
       localDate: claim.localDate,
       reservedCount: Math.max(0, Number(counter.reservedCount || 0) - 1),
-      sentCount: Number(counter.sentCount || 0) + 1,
+      sentCount: sentCount,
+      deliveredCount: deliveredCount,
       categories,
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
+    
+    // CAMBIO CLAVE: status = 'accepted' (FCM acepto, pero no confirmado por dispositivo)
     transaction.update(jobRef, {
-      status: 'sent',
+      status: 'accepted',
       notificationType: claim.notificationType,
       sentAt: FieldValue.serverTimestamp(),
+      deviceReceivedAt: null,
+      displayedAt: null,
       reasonCode: null,
       reserved: false,
       leaseUntil: FieldValue.delete(),
@@ -820,6 +856,7 @@ async function finishWithoutSend(claim, status, reasonCode, retryDelayMs = null)
       localDate: claim.localDate,
       reservedCount: Math.max(0, Number(counter.reservedCount || 0) - 1),
       sentCount: Number(counter.sentCount || 0),
+      deliveredCount: Number(counter.deliveredCount || 0),
       categories: counter.categories || {},
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
@@ -874,9 +911,13 @@ async function processJob(jobSnapshot) {
 }
 
 async function processDueJobsForStatus(status) {
+  // Incluir estados 'accepted' para reprocesar si es necesario
+  const validStatuses = ['scheduled', 'retryable'];
+  if (status === 'accepted') validStatuses.push('accepted');
+  
   const snapshot = await db
     .collection('notification_jobs')
-    .where('status', '==', status)
+    .where('status', 'in', validStatuses)
     .where('scheduledAt', '<=', Timestamp.now())
     .orderBy('scheduledAt', 'asc')
     .limit(MAX_JOBS_PER_RUN)
@@ -899,13 +940,218 @@ async function processJobsWithExpiredLeases() {
   }
 }
 
+/**
+ * Monitorea jobs en estado 'accepted' que no han recibido confirmacion
+ * de entrega del dispositivo despues del timeout configurado.
+ */
+async function monitorDeliveryTimeouts() {
+  const timeoutMs = DELIVERY_TIMEOUT_MINUTES * 60 * 1000;
+  const timeoutThreshold = Timestamp.fromDate(new Date(Date.now() - timeoutMs));
+
+  // Buscar jobs aceptados sin confirmacion de dispositivo
+  const acceptedJobs = await db
+    .collection('notification_jobs')
+    .where('status', '==', 'accepted')
+    .where('sentAt', '<', timeoutThreshold)
+    .where('deviceReceivedAt', '==', null)
+    .limit(500)
+    .get();
+
+  if (acceptedJobs.empty) return;
+
+  console.log(`Procesando ${acceptedJobs.docs.length} jobs con timeout de entrega`);
+
+  // Agrupar por usuario para actualizar contadores
+  const jobsByUser = new Map();
+  for (const doc of acceptedJobs.docs) {
+    const job = doc.data();
+    const userKey = `${job.uid}_${job.localDate}`;
+    if (!jobsByUser.has(userKey)) {
+      jobsByUser.set(userKey, []);
+    }
+    jobsByUser.get(userKey).push(doc);
+  }
+
+  // Procesar en lotes
+  for (const [userKey, docs] of jobsByUser) {
+    const batch = db.batch();
+    for (const doc of docs) {
+      const job = doc.data();
+      
+      // Marcar como timeout
+      batch.update(doc.ref, {
+        status: 'delivery_timeout',
+        reasonCode: 'device_no_ack',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      // Actualizar contador diario (decrementar deliveredCount si aplica)
+      const counterRef = db.collection('notification_daily_counters').doc(userKey);
+      batch.set(counterRef, {
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    await batch.commit();
+  }
+}
+
+/**
+ * Actualiza el estado de un job a 'delivered' cuando el dispositivo confirma recepcion
+ * @param {string} notificationId - ID del notification job
+ * @param {string} uid - User ID para validacion
+ */
+async function markJobAsDelivered(notificationId, uid) {
+  const jobRef = db.collection('notification_jobs').doc(notificationId);
+  
+  await db.runTransaction(async (transaction) => {
+    const jobSnapshot = await transaction.get(jobRef);
+    if (!jobSnapshot.exists) return;
+    
+    const job = jobSnapshot.data();
+    
+    // Validar que el job pertenece al usuario
+    if (job.uid !== uid) {
+      throw new Error('Notification job does not belong to user');
+    }
+    
+    // Solo actualizar si esta en estado 'accepted' (FCM acepto pero no confirmado)
+    if (job.status !== 'accepted') return;
+    
+    // Actualizar job
+    transaction.update(jobRef, {
+      status: 'delivered',
+      deviceReceivedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    // Actualizar contador diario
+    const counterRef = db.collection('notification_daily_counters').doc(`${uid}_${job.localDate}`);
+    const counterSnapshot = await transaction.get(counterRef);
+    const counter = counterSnapshot.data() || {};
+    
+    transaction.set(counterRef, {
+      uid: job.uid,
+      localDate: job.localDate,
+      deliveredCount: Number(counter.deliveredCount || 0) + 1,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
+}
+
+/**
+ * Actualiza el estado de un job a 'displayed' cuando el usuario interactua
+ * @param {string} notificationId - ID del notification job
+ * @param {string} uid - User ID para validacion
+ */
+async function markJobAsDisplayed(notificationId, uid) {
+  const jobRef = db.collection('notification_jobs').doc(notificationId);
+  
+  await db.runTransaction(async (transaction) => {
+    const jobSnapshot = await transaction.get(jobRef);
+    if (!jobSnapshot.exists) return;
+    
+    const job = jobSnapshot.data();
+    
+    // Validar que el job pertenece al usuario
+    if (job.uid !== uid) {
+      throw new Error('Notification job does not belong to user');
+    }
+    
+    // Solo actualizar si esta en estado 'delivered' o 'accepted'
+    if (job.status !== 'delivered' && job.status !== 'accepted') return;
+    
+    const newStatus = job.status === 'accepted' ? 'displayed' : 'displayed';
+    
+    transaction.update(jobRef, {
+      status: newStatus,
+      displayedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+}
+
+/**
+ * Marca un job como 'delivery_failed' cuando el cliente falla al procesar o
+ * mostrar la notificación recibida.
+ * @param {string} notificationId - ID del notification job
+ * @param {string} uid - User ID para validacion
+ * @param {string} reasonCode - Codigo de motivo normalizado
+ * @param {string|null} failureReason - Detalle tecnico acotado del fallo
+ */
+async function markJobAsDeliveryFailed(
+  notificationId,
+  uid,
+  reasonCode,
+  failureReason = null,
+) {
+  const normalizedReasonCode = CLIENT_FAILURE_REASON_CODES.has(reasonCode)
+    ? reasonCode
+    : 'local_display_failed';
+  const sanitizedDetail =
+    typeof failureReason === 'string' && failureReason.trim().length > 0
+      ? failureReason.trim().slice(0, 120)
+      : null;
+
+  const jobRef = db.collection('notification_jobs').doc(notificationId);
+
+  await db.runTransaction(async (transaction) => {
+    const jobSnapshot = await transaction.get(jobRef);
+    if (!jobSnapshot.exists) return;
+
+    const job = jobSnapshot.data();
+
+    if (job.uid !== uid) {
+      throw new Error('Notification job does not belong to user');
+    }
+
+    if (job.status !== 'accepted' && job.status !== 'delivered') return;
+
+    // Si _recordDelivery ya había marcado el job como 'delivered', ajustamos el
+    // contador diario antes de pasarlo a 'delivery_failed'.
+    if (
+      job.status === 'delivered' &&
+      typeof job.localDate === 'string' &&
+      job.localDate.length === 10
+    ) {
+      const counterRef = db
+        .collection('notification_daily_counters')
+        .doc(`${uid}_${job.localDate}`);
+      const counterSnapshot = await transaction.get(counterRef);
+      const counter = counterSnapshot.data() || {};
+
+      transaction.set(
+        counterRef,
+        {
+          uid: job.uid,
+          localDate: job.localDate,
+          deliveredCount: Math.max(0, Number(counter.deliveredCount || 0) - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+    }
+
+    transaction.update(jobRef, {
+      status: 'delivery_failed',
+      reasonCode: normalizedReasonCode,
+      failureReason: sanitizedDetail,
+      failedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+}
+
 async function deleteOldNotificationRecords() {
   const cutoffDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const cutoffTimestamp = Timestamp.fromDate(cutoffDate);
   const cutoffLocalDate = localDateKey(cutoffDate, DEFAULT_TIMEZONE);
-  const [jobs, counters] = await Promise.all([
+  
+  // Incluir nuevos estados en la limpieza
+  const terminalStatuses = ['accepted', 'delivered', 'displayed', 'sent', 'skipped', 'failed', 'delivery_timeout', 'delivery_failed'];
+  
+  const [jobs, counters, openEvents] = await Promise.all([
     db.collection('notification_jobs')
-      .where('status', 'in', ['sent', 'skipped', 'failed'])
+      .where('status', 'in', terminalStatuses)
       .where('createdAt', '<', cutoffTimestamp)
       .limit(450)
       .get(),
@@ -913,12 +1159,30 @@ async function deleteOldNotificationRecords() {
       .where('localDate', '<', cutoffLocalDate)
       .limit(450)
       .get(),
+    db.collection('notification_open_events')
+      .where('openedAt', '<', cutoffTimestamp)
+      .limit(450)
+      .get(),
   ]);
-  const batch = db.batch();
-  jobs.docs.forEach((document) => batch.delete(document.ref));
-  counters.docs.forEach((document) => batch.delete(document.ref));
-  if (!jobs.empty || !counters.empty) await batch.commit();
+  const oldDocuments = [
+    ...jobs.docs,
+    ...counters.docs,
+    ...openEvents.docs,
+  ];
+
+  // Firestore acepta como máximo 500 escrituras por lote.
+  for (let start = 0; start < oldDocuments.length; start += 450) {
+    const batch = db.batch();
+    for (const document of oldDocuments.slice(start, start + 450)) {
+      batch.delete(document.ref);
+    }
+    await batch.commit();
+  }
 }
+
+// ============================================================================
+// EXPORTS
+// ============================================================================
 
 exports.planNotificationJobs = onSchedule(
   { schedule: 'every 6 hours', region: REGION, maxInstances: 1, timeoutSeconds: 540 },
@@ -947,6 +1211,12 @@ exports.processDueNotificationJobs = onSchedule(
 exports.pruneNotificationRecords = onSchedule(
   { schedule: 'every 24 hours', region: REGION, maxInstances: 1 },
   deleteOldNotificationRecords,
+);
+
+// Nueva funcion programada para monitorear timeouts de entrega
+exports.monitorDeliveryTimeouts = onSchedule(
+  { schedule: 'every 15 minutes', region: REGION, maxInstances: 1, timeoutSeconds: 300 },
+  monitorDeliveryTimeouts,
 );
 
 exports.refreshNotificationPlanAfterPreferenceChange = onDocumentWritten(
@@ -984,3 +1254,9 @@ exports.refreshNotificationPlanAfterMissionChange = onDocumentWritten(
   async (event) => refreshPlanForUser(event.params.uid),
 );
 
+// Exportar funciones para ser llamadas desde notification_metrics.js
+exports._markJobAsDelivered = markJobAsDelivered;
+exports._markJobAsDisplayed = markJobAsDisplayed;
+exports._markJobAsDeliveryFailed = markJobAsDeliveryFailed;
+exports._VALID_JOB_STATUSES = VALID_JOB_STATUSES;
+exports._CLIENT_FAILURE_REASON_CODES = CLIENT_FAILURE_REASON_CODES;
