@@ -4,7 +4,6 @@ import 'package:fiuuassistant/features/courses_screen/data/models/course_model.d
 import 'package:fiuuassistant/features/courses_screen/data/datasources/course_remote_data_source.dart';
 import 'courses_manager_screen.dart';
 import 'setting_screen.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fiuuassistant/features/admin_users/data/datasources/user_remote_data_source.dart';
 import 'package:fiuuassistant/features/admin_users/data/repositories/user_repository_imp.dart';
 import 'package:fiuuassistant/features/admin_users/domain/repositories/user_repository.dart';
@@ -15,15 +14,18 @@ import 'regulation_missions_manager_screen.dart';
 import '../widgets/add_course_dialog.dart';
 import '../widgets/mission_form_dialog.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fiuuassistant/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:fiuuassistant/features/notifications/presentation/pages/notification_metrics_screen.dart';
 
-class AdminDashboard extends StatefulWidget {
+class AdminDashboard extends ConsumerStatefulWidget {
   const AdminDashboard({super.key});
 
   @override
-  State<AdminDashboard> createState() => _AdminDashboardState();
+  ConsumerState<AdminDashboard> createState() => _AdminDashboardState();
 }
 
-class _AdminDashboardState extends State<AdminDashboard> {
+class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   int _selectedIndex = 0;
   late final CourseRemoteDataSourceImpl _courseDataSource;
   late final UserRepository _userRepository;
@@ -45,6 +47,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       AdminUsersScreen(repository: _userRepository),
       const RegulationMissionsManagerScreen(),
       const SettingsScreen(),
+      const NotificationMetricsScreen(),
     ];
   }
 
@@ -96,6 +99,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 icon: Icon(Icons.settings),
                 label: Text('Ajustes'),
               ),
+              NavigationRailDestination(
+                icon: Icon(Icons.analytics_outlined),
+                label: Text('Métricas'),
+              ),
               // Agrega más destinos aquí si es necesario
             ],
             trailing: Expanded(
@@ -105,8 +112,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   padding: const EdgeInsets.only(bottom: 20.0),
                   child: IconButton(
                     icon: const Icon(Icons.logout, color: Colors.white70),
-                    onPressed: () {
-                      FirebaseAuth.instance.signOut();
+                    onPressed: () async {
+                      try {
+                        await ref.read(authServiceProvider).signOut();
+                      } catch (error) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Error al cerrar sesión: $error'),
+                          ),
+                        );
+                      }
                     },
                     tooltip: "Cerrar sesión",
                   ),
@@ -162,6 +178,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
         return "Géstion de Missiones de Regulación";
       case 3:
         return "Ajustes";
+      case 4:
+        return "Métricas de notificaciones";
       default:
         return "Panel Administrativo";
     }
@@ -174,11 +192,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ElevatedButton.icon(
             onPressed: () {
               setState(() {
-                _views = [
-                  CoursesManagerScreen(),
-                  AdminUsersScreen(repository: _userRepository),
-                  const SettingsScreen(),
-                ];
+                _views[0] = CoursesManagerScreen();
               });
             },
             icon: const Icon(Icons.refresh),
@@ -212,7 +226,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
             onPressed: () {
               showDialog(
                 context: context,
-                builder: (_) => const MissionFormDialog(),);// Crear nueva misión
+                builder: (_) => const MissionFormDialog(),
+              ); // Crear nueva misión
             },
             icon: const Icon(Icons.add_task),
             label: const Text('NUEVA MISIÓN'),

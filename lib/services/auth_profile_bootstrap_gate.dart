@@ -2,21 +2,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fiuuassistant/features/notifications/presentation/widgets/notification_session_sync_bootstrap.dart';
+import 'package:fiuuassistant/features/notifications/presentation/providers/notification_providers.dart';
 
 /// Ensures authenticated accounts have a server-created Firestore profile
 /// before any screen starts reading user data.
-class AuthProfileBootstrapGate extends StatefulWidget {
+class AuthProfileBootstrapGate extends ConsumerStatefulWidget {
   final Widget child;
 
   const AuthProfileBootstrapGate({super.key, required this.child});
 
   @override
-  State<AuthProfileBootstrapGate> createState() =>
+  ConsumerState<AuthProfileBootstrapGate> createState() =>
       _AuthProfileBootstrapGateState();
 }
 
-class _AuthProfileBootstrapGateState extends State<AuthProfileBootstrapGate> {
+class _AuthProfileBootstrapGateState
+    extends ConsumerState<AuthProfileBootstrapGate> {
   String? _bootstrappedUid;
+  String? _signingOutUid;
   Future<Map<String, dynamic>>? _bootstrapFuture;
 
   Future<Map<String, dynamic>> _ensureProfile(User user) {
@@ -95,15 +100,29 @@ class _AuthProfileBootstrapGateState extends State<AuthProfileBootstrapGate> {
             }
 
             if (profileSnapshot.data?['status'] == 'disabled') {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                FirebaseAuth.instance.signOut();
-              });
+              if (_signingOutUid != user.uid) {
+                _signingOutUid = user.uid;
+                WidgetsBinding.instance.addPostFrameCallback((_) async {
+                  if (!mounted) return;
+                  try {
+                    await ref
+                        .read(authServiceProvider)
+                        .signOut(forceOnDeviceUnregisterFailure: true);
+                  } catch (error, stackTrace) {
+                    debugPrint(
+                      'No se pudo cerrar la sesión de la cuenta desactivada: '
+                      '$error',
+                    );
+                    debugPrintStack(stackTrace: stackTrace);
+                  }
+                });
+              }
               return const Scaffold(
                 body: Center(child: Text('Esta cuenta está desactivada.')),
               );
             }
 
-            return widget.child;
+            return NotificationSessionSyncBootstrap(child: widget.child);
           },
         );
       },

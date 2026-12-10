@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:fiuuassistant/features/progress/presentation/widgets/progress_card.dart';
 import 'package:fiuuassistant/features/progress/domain/entities/user_progress.dart';
@@ -15,20 +16,23 @@ import 'package:fiuuassistant/features/emergency_contact/domain/usecases/get_eme
 import 'package:fiuuassistant/features/progress/data/repositories/progress_repository_imp.dart';
 import 'package:fiuuassistant/features/progress/data/datasources/progress_remote_data_source.dart';
 import 'package:fiuuassistant/features/notifications/presentation/pages/notification_preferences_screen.dart';
+import 'package:fiuuassistant/features/notifications/presentation/providers/notification_providers.dart';
+import 'package:fiuuassistant/services/auth_service.dart';
 
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final User? _user = FirebaseAuth.instance.currentUser;
   UserProgress? _userProgress;
   bool _isLoadingProgress = true;
   late ProgressRepositoryImp _progressRepository;
   late GetUserProgress _getUserProgress;
+  late final AuthService _authService;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   EmergencyContact? _emergencyContact;
@@ -40,6 +44,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _authService = ref.read(authServiceProvider);
+
     final dataSource = ProgressRemoteDataSourceImp(FirebaseFirestore.instance);
     _progressRepository = ProgressRepositoryImp(dataSource);
     _getUserProgress = GetUserProgress(_progressRepository);
@@ -546,11 +552,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // close Session function
-  void _signOut() async {
+  Future<void> _signOut() async {
     try {
-      await FirebaseAuth.instance.signOut();
-      if (!mounted) return;
+      await _authService.signOut();
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error al cerrar sesión: $e'),
