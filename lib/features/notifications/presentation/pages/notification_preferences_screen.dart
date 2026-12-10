@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/notification_preferences.dart';
+import '../../domain/enums/notification_device_sync_result.dart';
 import '../../domain/enums/notification_permission_status.dart';
 import '../../domain/enums/notification_schedule_mode.dart';
 import '../providers/notification_providers.dart';
@@ -487,41 +488,21 @@ class _NotificationPreferencesScreenState
     final getPermissionStatus = ref.read(
       getNotificationPermissionStatusProvider,
     );
-    final registerDevice = ref.read(registerNotificationDeviceProvider);
     final updatePreferences = ref.read(updateNotificationPreferencesProvider);
-    final unregisterDevice = ref.read(unregisterNotificationDeviceProvider);
-    var deviceRegistrationFailed = false;
+    final syncDevice = ref.read(syncNotificationDeviceForSessionProvider);
+    String? syncFeedback;
 
     setState(() => _isSaving = true);
 
     try {
-      if (preferences.enabled) {
+      if (preferences.enabled && !saved.enabled) {
         final permissionStatus = await getPermissionStatus.call();
-        if (permissionStatus.canShowNotifications) {
-          try {
-            await registerDevice.call();
-          } catch (_) {
-            if (!saved.enabled) rethrow;
-            deviceRegistrationFailed = true;
-          }
-        } else if (!saved.enabled) {
-          throw StateError('El permiso de notificaciones no está concedido.');
-        }
-      }
-
-      await updatePreferences.call(preferences);
-
-      if (saved.enabled && !preferences.enabled) {
-        try {
-          await unregisterDevice.call();
-        } catch (_) {
+        if (!permissionStatus.canShowNotifications) {
           if (!mounted) return;
-          _clearDraftAndRefresh();
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
-                'Las preferencias se guardaron, pero no se pudo desactivar '
-                'este dispositivo.',
+                'Concede el permiso de notificaciones antes de activarlas.',
               ),
             ),
           );
@@ -529,17 +510,39 @@ class _NotificationPreferencesScreenState
         }
       }
 
+      // Persiste primero la preferencia; luego sincroniza el dispositivo
+      // usando el mismo flujo que se ejecuta después del inicio de sesión.
+      await updatePreferences.call(preferences);
+
+      try {
+        final uid = ref.read(notificationFirebaseAuthProvider).currentUser?.uid;
+        final result = await syncDevice.call(expectedUserId: uid);
+
+        switch (result) {
+          case NotificationDeviceSyncResult.registered:
+          case NotificationDeviceSyncResult.disabledByPreferences:
+            break;
+          case NotificationDeviceSyncResult.permissionRequired:
+            syncFeedback =
+                'Preferencias guardadas, pero este dispositivo no tiene '
+                'permiso para mostrar notificaciones.';
+            break;
+          case NotificationDeviceSyncResult.sessionChanged:
+            syncFeedback =
+                'Preferencias guardadas, pero cambió la sesión antes de '
+                'sincronizar el dispositivo.';
+            break;
+        }
+      } catch (_) {
+        syncFeedback =
+            'Preferencias guardadas, pero no se pudo sincronizar este '
+            'dispositivo. Vuelve a intentarlo.';
+      }
+
       if (!mounted) return;
       _clearDraftAndRefresh();
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            deviceRegistrationFailed
-                ? 'Preferencias guardadas, pero no se pudo registrar este '
-                      'dispositivo para recibirlas.'
-                : 'Preferencias guardadas.',
-          ),
-        ),
+        SnackBar(content: Text(syncFeedback ?? 'Preferencias guardadas.')),
       );
     } catch (_) {
       if (!mounted) return;
