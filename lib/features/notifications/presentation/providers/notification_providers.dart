@@ -198,6 +198,9 @@ final authServiceProvider = Provider<AuthService>((ref) {
     unregisterNotificationDevice: ref.watch(
       unregisterNotificationDeviceProvider,
     ),
+    syncNotificationDeviceForSession: ref.watch(
+      syncNotificationDeviceForSessionProvider,
+    ),
   );
 });
 
