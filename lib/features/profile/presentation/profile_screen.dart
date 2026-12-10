@@ -1,3 +1,5 @@
+import 'package:fiuuassistant/features/auth/presentation/widgets/email_login_bottom_sheet.dart';
+import 'package:fiuuassistant/features/auth/presentation/widgets/login_buttons_widget.dart';
 import 'package:fiuuassistant/features/emergency_mode/presentation/screens/emergency_settings_screen.dart';
 import 'package:fiuuassistant/features/emergency_contact/data/datasources/emergency_contact_remote_data_source.dart';
 import 'package:fiuuassistant/features/emergency_contact/data/repositories/emergency_contact_repository_imp.dart';
@@ -8,7 +10,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:fiuuassistant/features/progress/presentation/widgets/progress_card.dart';
 import 'package:fiuuassistant/features/progress/domain/entities/user_progress.dart';
 import 'package:fiuuassistant/features/progress/domain/usecases/get_user_progress.dart';
@@ -27,13 +28,12 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  final User? _user = FirebaseAuth.instance.currentUser;
+  User? _user;
   UserProgress? _userProgress;
   bool _isLoadingProgress = true;
   late ProgressRepositoryImp _progressRepository;
   late GetUserProgress _getUserProgress;
   late final AuthService _authService;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   EmergencyContact? _emergencyContact;
   bool _isLoadingEmergencyContact = true;
@@ -45,7 +45,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void initState() {
     super.initState();
     _authService = ref.read(authServiceProvider);
+    _user = FirebaseAuth.instance.currentUser;
+    _setupRepositories();
+  }
 
+  void _setupRepositories() {
     final dataSource = ProgressRemoteDataSourceImp(FirebaseFirestore.instance);
     _progressRepository = ProgressRepositoryImp(dataSource);
     _getUserProgress = GetUserProgress(_progressRepository);
@@ -65,7 +69,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _loadEmergencyContact() async {
     if (_user != null) {
       try {
-        _emergencyContact = await _getEmergencyContact.call(_user.uid);
+        _emergencyContact = await _getEmergencyContact.call(_user!.uid);
       } catch (e) {
         // Si hay error, crear contacto de emergencia por defecto
         _emergencyContact = null;
@@ -80,7 +84,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _showEmergencyContactDialog() async {
-    if (_user == null || _user.uid.isEmpty) {
+    if (_user == null || _user!.uid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -236,317 +240,258 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            Container(
-              color: const Color(0xFF58A6A6),
-              width: double.infinity,
-              padding: EdgeInsets.only(bottom: 24.0),
-              child: Column(
-                children: [
-                  Stack(
-                    alignment: AlignmentGeometry.bottomRight,
-                    children: [
-                      CircleAvatar(
-                        radius: 50,
-                        backgroundColor: Colors.white,
-                        child: CircleAvatar(
-                          radius: 47,
-                          backgroundImage: _user?.photoURL != null
-                              ? NetworkImage(_user!.photoURL!)
-                              : null,
-                          child: _user?.photoURL == null
-                              ? const Icon(
-                                  Icons.person_outline,
-                                  color: Colors.white,
-                                )
-                              : null,
-                        ),
-                      ),
-                      if (_user != null)
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.blue,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    userName,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: TextStyle(fontSize: 14, color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-            if (_user != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20.0,
-                  vertical: 16.0,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              Container(
+                color: const Color(0xFF58A6A6),
+                width: double.infinity,
+                padding: EdgeInsets.only(bottom: 24.0),
+                child: Column(
                   children: [
-                    _buildStatItem("Cursos", "4", Icons.book_outlined),
-                    _buildDivider(),
-                    _buildStatItem(
-                      "Racha",
-                      "5 días",
-                      Icons.local_fire_department,
-                      Colors.orange,
+                    Stack(
+                      alignment: AlignmentGeometry.bottomRight,
+                      children: [
+                        CircleAvatar(
+                          radius: 50,
+                          backgroundColor: Colors.white,
+                          child: CircleAvatar(
+                            radius: 47,
+                            backgroundImage: _user?.photoURL != null
+                                ? NetworkImage(_user!.photoURL!)
+                                : null,
+                            child: _user?.photoURL == null
+                                ? const Icon(
+                                    Icons.person_outline,
+                                    color: Colors.white,
+                                  )
+                                : null,
+                          ),
+                        ),
+                        if (_user != null)
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: const BoxDecoration(
+                              color: Colors.blue,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                      ],
                     ),
-                    _buildDivider(),
-                    _buildStatItem(
-                      "XP Total",
-                      "1350",
-                      Icons.start,
-                      Colors.amber,
+                    const SizedBox(height: 12),
+                    Text(
+                      userName,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      email,
+                      style: TextStyle(fontSize: 14, color: Colors.white),
                     ),
                   ],
                 ),
               ),
-            if (_user != null)
+              if (_user != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20.0,
+                    vertical: 16.0,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildStatItem("Cursos", "4", Icons.book_outlined),
+                      _buildDivider(),
+                      _buildStatItem(
+                        "Racha",
+                        "5 días",
+                        Icons.local_fire_department,
+                        Colors.orange,
+                      ),
+                      _buildDivider(),
+                      _buildStatItem(
+                        "XP Total",
+                        "1350",
+                        Icons.start,
+                        Colors.amber,
+                      ),
+                    ],
+                  ),
+                ),
+              if (_user != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "Racha",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
+                        ),
+                      ),
+                      if (_user != null) ...[
+                        if (_isLoadingProgress)
+                          const CircularProgressIndicator()
+                        else
+                          ProgressCard(progress: _userProgress!),
+                      ],
+                    ],
+                  ),
+                ),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20.0),
+                padding: const EdgeInsets.symmetric(horizontal: 20.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const SizedBox(height: 20),
                     const Text(
-                      "Racha",
+                      "General",
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: Colors.grey,
                       ),
                     ),
-                    if (_user != null) ...[
-                      if (_isLoadingProgress)
-                        const CircularProgressIndicator()
-                      else
-                        ProgressCard(progress: _userProgress!),
-                    ],
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 20),
-                  const Text(
-                    "General",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (_user == null)
-                    Column(
-                      children: [
-                        ElevatedButton.icon(
-                          onPressed: () {},
-                          icon: const Icon(Icons.login_rounded),
-                          label: const Text("iniciar Session"),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF58A6A6),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(double.infinity, 50),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            elevation: 0,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Divider(
-                                color: Colors.grey,
-                                thickness: 0.5,
-                              ),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 16.0),
-                              child: Text(
-                                "o iniciar con",
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Divider(
-                                color: Colors.grey,
-                                thickness: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _singWithGoogle,
-                                icon: const Icon(
-                                  Icons.g_mobiledata_rounded,
-                                  size: 30,
-                                  color: Colors.blueAccent,
-                                ),
-                                label: const Text(
-                                  'Google',
-                                  style: TextStyle(
-                                    color: Color(0xFF4A6A6A),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
-                                  ),
-                                  side: BorderSide(color: Colors.grey.shade300),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  backgroundColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {},
-                                icon: const Icon(
-                                  Icons.apple,
-                                  size: 30,
-                                  color: Colors.black,
-                                ),
-                                label: const Text(
-                                  'Apple',
-                                  style: TextStyle(
-                                    color: Color(0xFF4A6A6A),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
-                                  ),
-                                  side: BorderSide(color: Colors.grey.shade300),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  backgroundColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 24),
-                      ],
-                    ),
+                    const SizedBox(height: 10),
+                    if (_user == null)
+                      LoginButtonsWidget(
+                        onEmailLoginPressed: _openEmailLoginSheet,
+                        onGoogleLoginPressed: _signInWithGoogle,
+                        onAppleLoginPressed: _signInWithApple,
+                      ),
 
-                  _buildProfileCard([
-                    if (_user != null)
+                    _buildProfileCard([
+                      if (_user != null)
+                        _buildTitle(
+                          icon: Icons.notifications_none_outlined,
+                          title: 'Notificaciones',
+                          subtitle: 'Configura tus recordatorios y horarios',
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const NotificationPreferencesScreen(),
+                              ),
+                            );
+                          },
+                        ),
                       _buildTitle(
-                        icon: Icons.notifications_none_outlined,
-                        title: 'Notificaciones',
-                        subtitle: 'Configura tus recordatorios y horarios',
+                        icon: Icons.emergency_outlined,
+                        title: 'Modo Emergencia',
+                        subtitle: 'Configurar detección y Opciones',
                         onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const NotificationPreferencesScreen(),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const EmergencySettingsScreen(),
                             ),
                           );
                         },
                       ),
-                    _buildTitle(
-                      icon: Icons.emergency_outlined,
-                      title: 'Modo Emergencia',
-                      subtitle: 'Configurar detección y Opciones',
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                const EmergencySettingsScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                    if (_user != null)
+                      if (_user != null)
+                        _buildTitle(
+                          icon: Icons.quick_contacts_dialer_outlined,
+                          title: 'Contactos de Emergencia',
+                          subtitle: 'Configura tu contacto de emergencia',
+                          onTap: _showEmergencyContactDialog,
+                        ),
                       _buildTitle(
-                        icon: Icons.quick_contacts_dialer_outlined,
-                        title: 'Contactos de Emergencia',
-                        subtitle: 'Configura tu contacto de emergencia',
-                        onTap: _showEmergencyContactDialog,
+                        icon: Icons.privacy_tip_outlined,
+                        title: "Politica de Privacidad",
+                        subtitle: "Uso de datos y término de servicios",
+                        onTap: () {},
                       ),
-                    _buildTitle(
-                      icon: Icons.privacy_tip_outlined,
-                      title: "Politica de Privacidad",
-                      subtitle: "Uso de datos y término de servicios",
-                      onTap: () {},
-                    ),
-                    _buildTitle(
-                      icon: Icons.info_outline,
-                      title: "Sobre la App",
-                      subtitle: "Version 1.0.0 FiuuAssistant",
-                      onTap: () {
-                        showAboutDialog(
-                          context: context,
-                          applicationName: "FiuuAssitant",
-                          applicationVersion: '1.0.0',
-                          applicationIcon: const Icon(
-                            Icons.school,
-                            size: 40,
-                            color: Color(0xFF58A6A6),
-                          ),
-                          children: [
-                            const Text(
-                              "Asistente educativo para la apoyo de gestion emocional y aprendizaje de cursos",
+                      _buildTitle(
+                        icon: Icons.info_outline,
+                        title: "Sobre la App",
+                        subtitle: "Version 1.0.0 FiuuAssistant",
+                        onTap: () {
+                          showAboutDialog(
+                            context: context,
+                            applicationName: "FiuuAssitant",
+                            applicationVersion: '1.0.0',
+                            applicationIcon: const Icon(
+                              Icons.school,
+                              size: 40,
+                              color: Color(0xFF58A6A6),
                             ),
-                          ],
-                        );
-                      },
-                    ),
-                    if (_user != null)
-                      _buildTitle(
-                        icon: Icons.logout,
-                        title: 'Cerrar Sessión',
-                        titleColor: Colors.red,
-                        iconColor: Colors.red,
-                        onTap: _signOut,
+                            children: [
+                              const Text(
+                                "Asistente educativo para la apoyo de gestion emocional y aprendizaje de cursos",
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                  ]),
-                ],
+                      if (_user != null)
+                        _buildTitle(
+                          icon: Icons.logout,
+                          title: 'Cerrar Sessión',
+                          titleColor: Colors.red,
+                          iconColor: Colors.red,
+                          onTap: _signOut,
+                        ),
+                    ]),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  // Sing with Google function
+  Future<void> _signInWithGoogle() async {
+    try {
+      await _authService.signInWithGoogle();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error al iniciar sesión con Google: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // Open email login sheet
+  void _openEmailLoginSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => EmailLoginBottomSheet(
+        authService: _authService,
+        onLoadingChanged: (isLoading) {
+          // Opcional: podrías mostrar un loading en la pantalla principal
+        },
+      ),
+    );
+  }
+
+  // Sing with Apple function (placeholder)
+  Future<void> _signInWithApple() async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Apple Sign-In: Próximamente'),
+        backgroundColor: Colors.grey,
       ),
     );
   }
@@ -555,52 +500,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _signOut() async {
     try {
       await _authService.signOut();
+      if (mounted) {
+        // Refrescar el usuario después del logout
+        setState(() => _user = FirebaseAuth.instance.currentUser);
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error al cerrar sesión: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  // Sing with Google function
-  Future<void> _singWithGoogle() async {
-    try {
-      final googleSingIn = GoogleSignIn.instance;
-      await googleSingIn.initialize(
-        serverClientId:
-            "100913023077-mkib000k17f6s0h543r90gvh8ff53uap.apps.googleusercontent.com",
-      );
-      final GoogleSignInAccount googleUser = await googleSingIn.authenticate();
-      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
-      final clientAuth = await googleUser.authorizationClient.authorizeScopes([
-        'email',
-        'profile',
-      ]);
-      final String? token = googleAuth.idToken;
-      if (token != null) {
-        return;
-      }
-      final accessToken = clientAuth.accessToken;
-      final AuthCredential credential = GoogleAuthProvider.credential(
-        idToken: token,
-        accessToken: accessToken,
-      );
-      await _auth.signInWithCredential(credential);
-    } on GoogleAuthCredential catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al iniciar sesión con Google: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al iniciar sesión con Google: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -672,11 +580,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _loadUserProgress() async {
     if (_user != null) {
       try {
-        _userProgress = await _getUserProgress.call(_user.uid);
+        _userProgress = await _getUserProgress.call(_user!.uid);
       } catch (e) {
         // Si hay error, crear progreso por defecto
         _userProgress = UserProgress(
-          userId: _user.uid,
+          userId: _user!.uid,
           totalXP: 0,
           currentLevel: 1,
           currentStreak: 0,
