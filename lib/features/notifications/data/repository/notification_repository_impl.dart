@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fiuuassistant/features/notifications/data/datasources/notification_remote_data_source.dart';
 import '../datasources/notification_device_identity_data_source.dart';
 import '../../domain/entities/notification_preferences.dart';
+import '../../domain/enums/notification_device_sync_result.dart';
 import '../../domain/enums/notification_permission_status.dart';
 import '../../domain/repository/notification_repository.dart';
 import '../datasources/notification_messaging_data_source.dart';
@@ -170,5 +171,69 @@ class NotificationRepositoryImpl implements NotificationRepository {
       // Registrar el error sin exponer el token FCM en los logs.
       // El backend debe considerar la fecha de última actualización.
     }
+  }
+
+  @override
+  Future<NotificationDeviceSyncResult> syncCurrentDeviceWithServer({
+    String? expectedUserId,
+  }) async {
+    final user = _firebaseAuth.currentUser;
+
+    if (user == null) {
+      return NotificationDeviceSyncResult.sessionChanged;
+    }
+
+    if (expectedUserId != null && expectedUserId != user.uid) {
+      return NotificationDeviceSyncResult.sessionChanged;
+    }
+
+    final preferences = await _remoteDataSource.getPreferences(
+      userId: user.uid,
+    );
+
+    if (_firebaseAuth.currentUser?.uid != user.uid) {
+      return NotificationDeviceSyncResult.sessionChanged;
+    }
+
+    if (preferences?.enabled != true) {
+      await _disableDeviceForUser(userId: user.uid);
+      return NotificationDeviceSyncResult.disabledByPreferences;
+    }
+
+    final permissionStatus = await _messagingDataSource.getPermissionStatus();
+    if (!permissionStatus.canShowNotifications) {
+      await _disableDeviceForUser(userId: user.uid);
+      return NotificationDeviceSyncResult.permissionRequired;
+    }
+    final token = await _messagingDataSource.getToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('No fue posible obtener el token de Firebase Messagin');
+    }
+
+    final deviceId = await _deviceIdentityDataSource.getOrCreateDeviceId();
+    if (_firebaseAuth.currentUser?.uid != user.uid) {
+      return NotificationDeviceSyncResult.sessionChanged;
+    }
+    final device = _buildDevice(deviceId: deviceId, token: token);
+
+    await _remoteDataSource.saveDevice(userId: user.uid, device: device);
+
+    if (_firebaseAuth.currentUser?.uid != user.uid) {
+      return NotificationDeviceSyncResult.sessionChanged;
+    }
+    await _listenTokenRefresh(userId: user.uid, deviceId: deviceId);
+
+    return NotificationDeviceSyncResult.registered;
+  }
+
+  Future<void> _disableDeviceForUser({required String userId}) async {
+    await _tokenRefreshSubscription?.cancel();
+    _tokenRefreshSubscription = null;
+    if (_firebaseAuth.currentUser?.uid != userId) return;
+    final deviceId = await _deviceIdentityDataSource.getDeviceId();
+    if (deviceId == null || deviceId.isEmpty) return;
+    if (_firebaseAuth.currentUser?.uid != userId) return;
+
+    await _remoteDataSource.disableDevice(userId: userId, deviceId: deviceId);
   }
 }

@@ -1,5 +1,6 @@
 import '../entities/notification_preferences.dart';
 import '../enums/notification_permission_status.dart';
+import '../enums/notification_device_sync_result.dart';
 
 abstract class NotificationRepository {
   Future<NotificationPermissionStatus> requestPermission();
@@ -13,4 +14,7 @@ abstract class NotificationRepository {
   Future<NotificationPreferences> getPreferences();
 
   Future<void> updatePreferences(NotificationPreferences preferences);
+  Future<NotificationDeviceSyncResult> syncCurrentDeviceWithServer({
+    String? expectedUserId,
+  });
 }
